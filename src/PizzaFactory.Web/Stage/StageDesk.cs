@@ -121,7 +121,9 @@ public sealed class StageDesk(
             cts.CancelAfter(TimeSpan.FromSeconds(8));
             using var response = await http.CreateClient(nameof(StageDesk)).GetAsync(url, cts.Token);
             var ms = clock.GetElapsedTime(started).TotalMilliseconds;
-            return new(name, response.IsSuccessStatusCode, $"{(int)response.StatusCode} in {ms:0} ms{(ms > 2500 ? " (cold?)" : "")}");
+            // an answer is what we want to know: 401 from Easy Auth means the host is up and warm
+            var up = (int)response.StatusCode is < 500 and not 404;
+            return new(name, up, $"{(int)response.StatusCode} in {ms:0} ms{(ms > 2500 ? " (cold?)" : "")}");
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {

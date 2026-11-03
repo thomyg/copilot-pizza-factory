@@ -41,6 +41,20 @@ public sealed class HeuristicOrderReaderTests
         Assert.Equal(expected, GuestNames.Clean(raw));
 }
 
+public sealed class StageTextTests
+{
+    [Theory]
+    [InlineData("da knurrt selbst der Kronleuchter 😉", "da knurrt selbst der Kronleuchter")]
+    [InlineData("Maria, una Diavolo kommt subito!", "Maria, una Diavolo kommt subito!")]
+    [InlineData("🍕🍕🍕", null)]
+    public void model_text_on_the_big_screen_has_no_emoji(string raw, string? expected) =>
+        Assert.Equal(expected, StageText.Clean(raw, 140));
+
+    [Fact]
+    public void broken_surrogates_are_dropped() =>
+        Assert.Equal("Kronleuchter", StageText.Clean("Kronleuchter \udced\udca0", 140));
+}
+
 public sealed class CateringTests
 {
     [Fact]

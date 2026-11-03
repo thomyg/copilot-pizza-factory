@@ -61,7 +61,7 @@ public sealed class ModelRoomLooker(IChatClient chat) : IRoomLooker
             ],
             cancellationToken: cancellationToken);
         return response.TryGetResult(out var look) && look is not null
-            ? look with { ApproxHeadcount = Math.Clamp(look.ApproxHeadcount, 0, 2000) }
+            ? look with { ApproxHeadcount = Math.Clamp(look.ApproxHeadcount, 0, 2000), Observation = StageText.Clean(look.Observation, 140) ?? "Ein voller Saal." }
             : null;
     }
 }

@@ -208,8 +208,35 @@ public sealed class ModelOrderReader(IChatClient chat, ILogger<ModelOrderReader>
         }
     }
 
-    private static string? Trim(string? s, int max) =>
-        string.IsNullOrWhiteSpace(s) ? null : s.Trim().Length <= max ? s.Trim() : s.Trim()[..max].TrimEnd() + "…";
+    private static string? Trim(string? s, int max) => StageText.Clean(s, max);
+}
+
+/// <summary>Model text for a projector: no emoji, no broken surrogates, no control characters, a sane length.</summary>
+public static class StageText
+{
+    public static string? Clean(string? text, int max)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        var kept = new System.Text.StringBuilder(text.Length);
+        foreach (var rune in text.EnumerateRunes())
+        {
+            var category = Rune.GetUnicodeCategory(rune);
+            if (rune.Value > 0xFFFF || rune == Rune.ReplacementChar || category is UnicodeCategory.OtherSymbol or UnicodeCategory.Control
+                or UnicodeCategory.Surrogate or UnicodeCategory.PrivateUse or UnicodeCategory.Format)
+            {
+                continue;
+            }
+
+            kept.Append(rune.ToString());
+        }
+
+        var clean = string.Join(' ', kept.ToString().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Trim();
+        return clean.Length == 0 ? null : clean.Length <= max ? clean : clean[..max].TrimEnd() + "…";
+    }
 }
 
 /// <summary>Names for the big screen: letters only, first name, at most twenty characters.</summary>
