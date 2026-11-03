@@ -11,8 +11,17 @@ public static class DependencyInjection
     /// the worker that ticks them. Requires a store (order/pizza repositories) to be registered.
     /// The floor follows the ServiceWindow: nothing trades until a service is opened.
     /// </summary>
-    public static IServiceCollection AddTrattoria(this IServiceCollection services, Action<TrattoriaOptions>? configure = null)
+    public static IServiceCollection AddTrattoria(
+        this IServiceCollection services,
+        Action<TrattoriaOptions>? configure = null,
+        Action<ShowtimeOptions>? configureShowtime = null)
     {
+        var showtime = new ShowtimeOptions();
+        configureShowtime?.Invoke(showtime);
+        services.AddSingleton(showtime);
+        services.AddSingleton<ShowtimeConductor>();
+        services.AddHostedService<ShowtimeWorker>();
+
         var options = new TrattoriaOptions();
         configure?.Invoke(options);
 

@@ -19,6 +19,7 @@
   <ItemGroup>
     <ProjectReference Include="..\PizzaFactory.Trattoria\PizzaFactory.Trattoria.csproj" />
     <ProjectReference Include="..\PizzaFactory.Infrastructure\PizzaFactory.Infrastructure.csproj" />
+    <ProjectReference Include="..\PizzaFactory.Factory\PizzaFactory.Factory.csproj" />
   </ItemGroup>
 
 </Project>

@@ -37,6 +37,9 @@ else
 // Tell the stage when an order lands, and through which surface it came.
 builder.Services.AddFloorSignals(builder.Configuration);
 
+// The stage orders' photos and postcards (blob in Azure, memory locally), for get_stage_orders.
+PizzaFactory.Stage.DependencyInjection.AddStageMedia(builder.Services, builder.Configuration);
+
 builder.Services
     .AddMcpServer()
     .WithHttpTransport(options => options.Stateless = true)  // serverless-friendly: no per-session state to pin to one instance

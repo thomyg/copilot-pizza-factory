@@ -34,6 +34,7 @@ public class McpEndToEndTests(WebApplicationFactory<Program> factory) : IClassFi
         Assert.Contains("create_order", names);
         Assert.Contains("get_stock", names);
         Assert.Contains("station_status", names);
+        Assert.Contains("get_stage_orders", names);
     }
 
     [Fact]

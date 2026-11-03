@@ -31,4 +31,14 @@ public sealed class InMemoryOrderRepository : IOrderRepository
         _orders[order.Id] = order;
         return Task.FromResult(order);
     }
+
+    public Task<IReadOnlyList<Order>> GetByChannelAsync(OrderChannel channel, bool activeOnly = false, int take = 50, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<Order>>(
+            [.. _orders.Values
+                .Where(o => o.Channel == channel && (!activeOnly || o.State != OrderState.Delivered))
+                .OrderByDescending(o => o.CreatedAt)
+                .Take(take)]);
+
+    public Task<Order?> FindAsync(string id, CancellationToken cancellationToken = default) =>
+        Task.FromResult(_orders.GetValueOrDefault(id));
 }

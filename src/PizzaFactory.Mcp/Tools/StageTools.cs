@@ -1,0 +1,99 @@
+using System.ComponentModel;
+using System.Globalization;
+using ModelContextProtocol.Server;
+using PizzaFactory.Domain;
+using PizzaFactory.Domain.Abstractions;
+using PizzaFactory.Domain.Entities;
+using PizzaFactory.Stage;
+
+namespace PizzaFactory.Mcp.Tools;
+
+/// <summary>A step of the stage pizza, in seconds after the sentence was spoken.</summary>
+public sealed record StageStepSeconds(double? Ordered, double? Bench, double? Oven, double? Boxed, double? Courier, double? VespaGone);
+
+/// <summary>The room photo of the show, as Giuseppe saw it.</summary>
+public sealed record StageRoomSummary(int? Headcount, string? Observation, string? CateringQuote, string? PostcardUrl, string Status);
+
+/// <summary>One pizza ordered live from the conference stage.</summary>
+public sealed record StageOrderSummary(
+    string OrderId,
+    string Guest,
+    string Pizza,
+    int Amount,
+    string State,
+    string EventKey,
+    string Source,
+    string? SaidOnStage,
+    string? GiuseppeLine,
+    string ReceivedAtVienna,
+    double? SecondsSentenceToVespa,
+    StageStepSeconds Steps,
+    StageRoomSummary? Room);
+
+/// <summary>
+/// The stage pizzas: ordered live by the presenter for someone in the audience, marked in the
+/// store (channel Stage + tag), so Copilot can tell the room afterwards who it was and how fast.
+/// </summary>
+[McpServerToolType]
+public sealed class StageTools(IOrderRepository orders, StageOptions? stage = null, IStageMediaStore? media = null)
+{
+    private static readonly TimeZoneInfo Vienna = TimeZoneInfo.FindSystemTimeZoneById("Europe/Vienna");
+
+    [McpServerTool(Name = "get_stage_orders", ReadOnly = true, Idempotent = true)]
+    [Description("The pizzas ordered LIVE FROM THE CONFERENCE STAGE (the 'demo pizza', 'Bühnenpizza', 'die Pizza von vorhin'): who in the audience ordered it (first name), which pizza, the sentence that was spoken on stage, and how many seconds it took from that sentence to the delivery Vespa leaving. Newest first. Also returns the room photo's headcount, Giuseppe's catering quote for the whole hall and a link to the postcard, when a photo was taken. Use this for questions like 'who ordered the last demo pizza?', 'wer hat die letzte Demo-Pizza bestellt?', 'wie schnell war die Pizza?'.")]
+    public async Task<IReadOnlyList<StageOrderSummary>> GetStageOrdersAsync(
+        [Description("How many stage orders to return, newest first (1 to 5). Default 1: the last one.")] int take = 1,
+        [Description("Optional show key, e.g. 'frontier-wien-2026-11-10'. Omit to use the show that is on now.")] string? eventKey = null,
+        CancellationToken cancellationToken = default)
+    {
+        var show = string.IsNullOrWhiteSpace(eventKey)
+            ? stage?.EventKey is { Length: > 0 } armed && armed != StageTag.RehearsalEvent ? armed : null
+            : eventKey.Trim().ToLowerInvariant();
+
+        var found = (await orders.GetByChannelAsync(OrderChannel.Stage, take: 50, cancellationToken: cancellationToken))
+            .Where(o => o.Stage is not null && (show is null || o.Stage.EventKey == show))
+            .Take(Math.Clamp(take, 1, 5))
+            .ToList();
+
+        var result = new List<StageOrderSummary>(found.Count);
+        foreach (var order in found)
+        {
+            result.Add(await SummariseAsync(order, cancellationToken));
+        }
+
+        return result;
+    }
+
+    private async Task<StageOrderSummary> SummariseAsync(Order order, CancellationToken cancellationToken)
+    {
+        var tag = order.Stage!;
+        var t = tag.Timeline;
+        double? After(DateTimeOffset? at) => at is { } x ? Math.Round((x - tag.ReceivedAt).TotalSeconds, 1) : null;
+
+        StageRoomSummary? room = null;
+        if (tag.PhotoId is { } photoId && media is not null)
+        {
+            var photo = await media.GetPhotoAsync(photoId, cancellationToken);
+            if (photo is not null)
+            {
+                var link = photo.HasPostcard ? await media.PostcardLinkAsync(photoId, TimeSpan.FromHours(2), cancellationToken) : null;
+                room = new StageRoomSummary(photo.Headcount, photo.Observation, photo.Quote?.Line, link?.ToString(), photo.Status.ToString());
+            }
+        }
+
+        return new StageOrderSummary(
+            order.Id,
+            string.IsNullOrWhiteSpace(order.CustomerName) ? "our guest" : order.CustomerName!,
+            order.ItemName,
+            order.Amount,
+            order.State == OrderState.Delivered ? "On the Vespa, delivered" : order.State.ToString(),
+            tag.EventKey,
+            tag.Source.ToString(),
+            tag.Transcript,
+            tag.GiuseppeLine,
+            TimeZoneInfo.ConvertTime(tag.ReceivedAt, Vienna).ToString("HH:mm:ss", CultureInfo.InvariantCulture),
+            tag.SentenceToVespa is { } total ? Math.Round(total.TotalSeconds, 1) : null,
+            new StageStepSeconds(After(order.CreatedAt), After(t.BenchAt), After(t.OvenAt), After(t.BoxedAt), After(t.CourierAt), After(t.DepartedAt)),
+            room);
+    }
+}

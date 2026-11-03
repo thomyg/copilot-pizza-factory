@@ -10,7 +10,7 @@ const kg = (g) => `${(g / 1000).toFixed(1)} kg`;
 const TIME = { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
 const hhmm = (iso) => new Date(iso).toLocaleTimeString([], TIME);
 const ingName = (key) => INGREDIENTS.find((i) => i.key === key)?.name ?? key;
-const M365 = ['Copilot', 'Teams', 'SharePoint'];
+const M365 = ['Copilot', 'Teams', 'SharePoint', 'Stage'];
 const PARTY = { Seated: ['s-seated', 'Deciding'], WaitingForFood: ['s-waiting', 'Waiting for food'], Eating: ['s-eating', 'Eating'], Paying: ['s-paying', 'Paying'] };
 const PIZZA = { OrderAccepted: 'Queued', Preparing: 'On the bench', Baking: 'In the oven', Ready: 'On the pass' };
 
@@ -66,6 +66,17 @@ export class Hud {
             <section class="st-hud st-feed" aria-label="What just happened">
               <div class="st-feed-head"><b>Kitchen chatter</b><span>agents · Copilot · Teams · SharePoint</span></div>
               <ol data-feed></ol>
+            </section>
+            <section class="st-showtime" data-showtime hidden aria-live="polite">
+              <div class="st-sw-badge" data-sw-badge>From the floor</div>
+              <div class="st-sw-main">
+                <div class="st-sw-name" data-sw-name></div>
+                <div class="st-sw-what" data-sw-what></div>
+              </div>
+              <div class="st-sw-clock"><span data-sw-clock>00.0</span><small data-sw-unit>s</small></div>
+              <div class="st-sw-line" data-sw-line></div>
+              <div class="st-sw-dots" data-sw-dots></div>
+              <img class="st-sw-card" data-sw-card alt="" hidden>
             </section>
             <div class="st-banner" data-banner role="status"><div class="badge" data-banner-badge></div><div><div class="who" data-banner-who></div><div class="what" data-banner-what></div></div></div>
           </div>`;
@@ -158,12 +169,85 @@ export class Hud {
         if (!e) { el.classList.remove('show'); this.bannerTimer = null; return; }
         const presenter = e.channel === 'Presenter';
         el.classList.toggle('presenter', presenter);
-        this.$('[data-banner-badge]').textContent = presenter ? 'Stage' : e.channel === 'SharePoint' ? 'SP' : e.channel;
-        this.$('[data-banner-who]').textContent = e.who ?? (presenter ? `${e.actor} · presenter` : `${e.actor} · via ${e.channel}`);
+        this.$('[data-banner-badge]').textContent = presenter ? 'Stage' : e.channel === 'SharePoint' ? 'SP' : e.channel === 'Stage' ? '🎤' : e.channel;
+        el.classList.toggle('stage', e.channel === 'Stage');
+        this.$('[data-banner-who]').textContent = e.who ?? (presenter ? `${e.actor} · presenter` : e.channel === 'Stage' ? `${e.actor} · from the floor` : `${e.actor} · via ${e.channel}`);
         this.$('[data-banner-what]').textContent = e.text;
         el.dataset.seq = e.seq;
         el.classList.add('show');
         this.bannerTimer = setTimeout(() => { el.classList.remove('show'); this.bannerTimer = setTimeout(() => this.nextBanner(), 400); }, 6000);
+    }
+
+    /* ─────────────────────────── showtime ─────────────────────────── */
+
+    /**
+     * The stage order, as big as the back row needs it: who, what, where it is, and a stopwatch
+     * from the moment the presenter's phone delivered the sentence. Modes: listening (audio in,
+     * order still being read), run (on the lane), finale (the Vespa left), missed (not understood).
+     */
+    showtime(mode, data = {}) {
+        const el = this.$('[data-showtime]');
+        clearTimeout(this.swHide);
+        this.sw = { ...(this.sw ?? {}), mode, ...data };
+        el.hidden = false;
+        el.dataset.mode = mode;
+        const set = (sel, text) => { this.$(sel).textContent = text ?? ''; };
+        const card = this.$('[data-sw-card]');
+        if (mode === 'listening') {
+            set('[data-sw-badge]', 'From the floor');
+            set('[data-sw-name]', 'Incoming order…');
+            set('[data-sw-what]', 'Giuseppe is listening');
+            set('[data-sw-line]', '');
+            this.$('[data-sw-dots]').innerHTML = '<i></i><i></i><i></i><i></i><i></i>';
+            card.hidden = true;
+        } else if (mode === 'missed') {
+            set('[data-sw-name]', 'Once more, per favore?');
+            set('[data-sw-what]', "Giuseppe didn't quite catch that");
+            this.$('[data-sw-dots]').innerHTML = '';
+            this.swHide = setTimeout(() => this.showtimeOff(), 6000);
+        } else if (mode === 'run') {
+            const r = data.run;
+            set('[data-sw-badge]', 'From the floor · live');
+            set('[data-sw-name]', r.guest);
+            set('[data-sw-what]', `${r.amount > 1 ? r.amount + '× ' : ''}${r.pizza} · ${data.stepName}`);
+            set('[data-sw-line]', r.giuseppeLine ?? '');
+            this.$('[data-sw-dots]').innerHTML = ['Ordered', 'Bench', 'Oven', 'Boxed', 'Vespa']
+                .map((n, i) => `<i class="${i < data.step ? 'done' : i === data.step ? 'on' : ''}" title="${n}"></i>`).join('');
+            card.hidden = true;
+        } else if (mode === 'finale') {
+            const r = data.run;
+            set('[data-sw-badge]', 'Buon appetito');
+            set('[data-sw-name]', `${r.guest}'s ${r.pizza} is on its way`);
+            set('[data-sw-what]', data.seconds ? `${data.seconds} s from the sentence to the Vespa` : 'On the Vespa and out of the door');
+            set('[data-sw-line]', r.giuseppeLine ?? '');
+            this.$('[data-sw-dots]').innerHTML = '<i class="done"></i>'.repeat(5);
+            if (data.cardUrl) {
+                card.onload = () => { card.hidden = false; this.root.dataset.postcard = 'shown'; };
+                card.onerror = () => { card.hidden = true; };
+                card.src = data.cardUrl;
+            }
+            this.swHide = setTimeout(() => this.showtimeOff(), data.cardUrl ? 20000 : 14000);
+        }
+    }
+
+    showtimeOff() {
+        clearTimeout(this.swHide);
+        this.sw = null;
+        const el = this.$('[data-showtime]');
+        el.hidden = true;
+        delete el.dataset.mode;
+    }
+
+    /** The stopwatch, every frame: server time is local time plus the snapshot's offset. */
+    tickShowtime(offsetMs) {
+        const sw = this.sw;
+        if (!sw?.from) return;
+        const now = Date.now() + offsetMs;
+        const end = sw.stopAt ? Math.min(now, sw.stopAt) : now;
+        const secs = Math.max(0, (end - sw.from) / 1000);
+        const text = secs < 60 ? secs.toFixed(1) : `${Math.floor(secs / 60)}:${String(Math.floor(secs % 60)).padStart(2, '0')}`;
+        const clock = this.$('[data-sw-clock]');
+        if (clock.textContent !== text) clock.textContent = text;
     }
 
     /* ─────────────────────────── inspector ─────────────────────────── */
@@ -335,10 +419,14 @@ export class Hud {
             this.$('[data-tr-steps]').innerHTML = html;
         };
         this.$('.st-tracker').classList.toggle('following', !!follow);
+        this.$('.st-tracker').classList.toggle('stage', follow?.channel === 'Stage');
         if (follow) {
             const t = snap.tickets.find((x) => x.orderId === follow.orderId);
             const names = ['Ordered', 'On the bench', 'In the oven', 'Boxed', t?.mode === 'Takeaway' ? 'Picked up' : 'With the courier'];
-            set(`Following · via ${follow.channel}`, follow.label, steps(names, follow.step >= 4 ? 5 : follow.step, [hhmm(follow.at)]));
+            const run = follow.channel === 'Stage' ? [...(snap.showtime?.active ?? []), snap.showtime?.last].find((r) => r?.orderId === follow.orderId) : null;
+            const plus = (iso) => (run && iso ? `+${Math.round((Date.parse(iso) - Date.parse(run.receivedAt)) / 1000)} s` : undefined);
+            const notes = run ? [plus(run.orderedAt), plus(run.benchAt), plus(run.ovenAt), plus(run.boxedAt), plus(run.courierAt)] : [hhmm(follow.at)];
+            set(follow.channel === 'Stage' ? 'Following · from the floor' : `Following · via ${follow.channel}`, follow.label, steps(names, follow.step >= 4 ? 5 : follow.step, notes));
             return;
         }
         const office = snap.office;

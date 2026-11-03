@@ -51,7 +51,7 @@ public sealed class Expeditor(
             .GroupBy(p => p.OrderId)
             .ToDictionary(g => g.Key, g => g.Count());
 
-        foreach (var order in started)
+        foreach (var order in started.Where(o => !o.IsStage))
         {
             if (readyByOrder.GetValueOrDefault(order.Id) >= order.Amount)
             {
@@ -79,6 +79,7 @@ public sealed class Expeditor(
         // Tickets that have waited too long: nobody is left who remembers ordering them.
         var abandoned = book.Values
             .Where(o => o.State is OrderState.Ready or OrderState.Started)
+            .Where(o => !o.IsStage)
             .Where(o => now - o.CreatedAt >= options.AbandonedAfter)
             .ToList();
 
@@ -93,7 +94,7 @@ public sealed class Expeditor(
         foreach (var pie in ready)
         {
             var orphaned = !book.TryGetValue(pie.OrderId, out var order) || order.State == OrderState.Delivered;
-            if (orphaned || closed.Contains(pie.OrderId))
+            if (!pie.IsStage && (orphaned || closed.Contains(pie.OrderId)))
             {
                 await pizzas.UpdateAsync(pie.SendOut(), cancellationToken);
                 scraped++;

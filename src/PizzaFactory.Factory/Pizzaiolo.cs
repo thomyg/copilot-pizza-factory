@@ -29,7 +29,8 @@ public sealed class Pizzaiolo(
 
     private async Task AcceptOrdersAsync(CancellationToken cancellationToken)
     {
-        foreach (var order in await orders.GetByStateAsync(OrderState.Created, cancellationToken))
+        // stage orders belong to the showtime lane, which bakes them on its own clock
+        foreach (var order in (await orders.GetByStateAsync(OrderState.Created, cancellationToken)).Where(o => !o.IsStage))
         {
             var batch = Enumerable.Range(0, order.Amount).Select(_ => Pizza.FromOrder(order)).ToList();
             await pizzas.AddRangeAsync(batch, cancellationToken);
@@ -41,13 +42,13 @@ public sealed class Pizzaiolo(
     private async Task PreparePizzasAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
         var preparing = await pizzas.GetByStateAsync(PizzaState.Preparing, int.MaxValue, cancellationToken);
-        var free = options.PrepCapacity - preparing.Count;
+        var free = options.PrepCapacity - preparing.Count(p => !p.IsStage);
         if (free <= 0)
         {
             return;
         }
 
-        foreach (var pizza in await pizzas.GetByStateAsync(PizzaState.OrderAccepted, free, cancellationToken))
+        foreach (var pizza in (await pizzas.GetByStateAsync(PizzaState.OrderAccepted, free, cancellationToken)).Where(p => !p.IsStage))
         {
             var readyDough = (await doughs.GetByStateAsync(DoughState.Ready, cancellationToken)).FirstOrDefault();
             if (readyDough is null)
@@ -72,13 +73,13 @@ public sealed class Pizzaiolo(
     private async Task BakePizzasAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
         var baking = await pizzas.GetByStateAsync(PizzaState.Baking, int.MaxValue, cancellationToken);
-        var free = options.OvenCapacity - baking.Count;
+        var free = options.OvenCapacity - baking.Count(p => !p.IsStage);
         if (free <= 0)
         {
             return;
         }
 
-        foreach (var pizza in await pizzas.GetByStateAsync(PizzaState.Preparing, int.MaxValue, cancellationToken))
+        foreach (var pizza in (await pizzas.GetByStateAsync(PizzaState.Preparing, int.MaxValue, cancellationToken)).Where(p => !p.IsStage))
         {
             if (free <= 0)
             {
@@ -96,7 +97,7 @@ public sealed class Pizzaiolo(
 
     private async Task FinishPizzasAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
-        foreach (var pizza in await pizzas.GetByStateAsync(PizzaState.Baking, int.MaxValue, cancellationToken))
+        foreach (var pizza in (await pizzas.GetByStateAsync(PizzaState.Baking, int.MaxValue, cancellationToken)).Where(p => !p.IsStage))
         {
             var recipe = RecipeCatalog.GetPizza(pizza.Name);
             if (pizza.StartedAt is { } start && now - start >= recipe.BakingTime)

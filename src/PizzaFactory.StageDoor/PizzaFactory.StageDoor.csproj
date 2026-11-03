@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+
+  <!-- Azure Functions custom handler (Flex Consumption): the host checks the function key and
+       forwards each request to this app. Ignored when run locally or under Aspire. -->
+  <ItemGroup>
+    <Content Update="host.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Update="*/function.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PizzaFactory.Domain\PizzaFactory.Domain.csproj" />
+    <ProjectReference Include="..\PizzaFactory.Infrastructure\PizzaFactory.Infrastructure.csproj" />
+    <ProjectReference Include="..\PizzaFactory.Safety\PizzaFactory.Safety.csproj" />
+    <ProjectReference Include="..\PizzaFactory.Stage\PizzaFactory.Stage.csproj" />
+    <ProjectReference Include="..\PizzaFactory.ServiceDefaults\PizzaFactory.ServiceDefaults.csproj" />
+  </ItemGroup>
+
+</Project>

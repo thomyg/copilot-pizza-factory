@@ -14,12 +14,16 @@ public sealed record Pizza
     public DateTimeOffset? StartedAt { get; init; }
     public DateTimeOffset? ReadyAt { get; init; }
 
+    /// <summary>Baked on the showtime lane: the regular line leaves it alone.</summary>
+    public bool IsStage { get; init; }
+
     public static Pizza FromOrder(Order order) => new()
     {
         Id = Guid.NewGuid().ToString("n"),
         Name = order.ItemName,
         OrderId = order.Id,
         CustomerName = order.CustomerName,
+        IsStage = order.IsStage,
     };
 
     public Pizza BeginPreparing(DateTimeOffset at) =>

@@ -29,4 +29,7 @@ public sealed class InMemoryPizzaRepository : IPizzaRepository
         _pizzas[pizza.Id] = pizza;
         return Task.FromResult(pizza);
     }
+
+    public Task<IReadOnlyList<Pizza>> GetByOrderAsync(string orderId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<Pizza>>([.. _pizzas.Values.Where(p => p.OrderId == orderId)]);
 }

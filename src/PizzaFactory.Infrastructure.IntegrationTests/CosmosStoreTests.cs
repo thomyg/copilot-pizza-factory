@@ -43,6 +43,37 @@ public class CosmosStoreTests
     }
 
     [Fact]
+    public async Task a_stage_order_round_trips_and_is_found_by_channel()
+    {
+        var options = OptionsFromEnv();
+        if (options is null)
+        {
+            return; // skipped — set COSMOS_ENDPOINT to run
+        }
+
+        using var client = DependencyInjection.CreateCosmosClient(options);
+        var repo = new CosmosOrderRepository(client, options);
+        var now = DateTimeOffset.UtcNow;
+        var tag = new StageTag("integration-test", Guid.NewGuid().ToString("n"), StageSource.Voice, now, "Maria hätte gern eine Diavolo")
+        {
+            Timeline = new StageTimeline(BenchAt: now.AddSeconds(3)),
+        };
+
+        // written delivered, so a live showtime lane reading the same store leaves it alone
+        var order = (Order.CreateForStage("Diavolo", 1, "Maria", tag) with { CreatedAt = now }).MarkDelivered();
+        await repo.AddAsync(order);
+
+        var found = await repo.FindAsync(order.Id);
+        Assert.Equal(tag, found!.Stage);
+        Assert.Equal(OrderChannel.Stage, found.Channel);
+
+        var latest = await repo.GetByChannelAsync(OrderChannel.Stage, take: 5);
+        Assert.Equal(order.Id, latest[0].Id);
+        Assert.DoesNotContain(await repo.GetByChannelAsync(OrderChannel.Stage, activeOnly: true), o => o.Id == order.Id);
+        Assert.Null(await repo.FindAsync("no-such-order"));
+    }
+
+    [Fact]
     public async Task stock_round_trips_through_cosmos()
     {
         var options = OptionsFromEnv();

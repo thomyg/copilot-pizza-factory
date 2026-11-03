@@ -25,6 +25,7 @@ public sealed class FloorSnapshotBuilder(
     StaffBook staff,
     BackOfficeOptions backOffice,
     FloorSignalLedger signalled,
+    ShowtimeConductor showtime,
     TimeProvider clock)
 {
     /// <summary>More than the line can hold; a backlog past this is a number, not a picture.</summary>
@@ -86,30 +87,76 @@ public sealed class FloorSnapshotBuilder(
                 house.AverageStars),
             [.. desk.Tickets.Select(t => new TicketView(
                 t.OrderId, t.Mode.ToString(), t.Customer, t.Pizza, t.Amount, t.State.ToString(), t.PlacedAt, t.ReadyAt,
-                signalled.SurfaceOf(t.OrderId), signalled.NameOf(t.OrderId)))],
+                t.Channel == OrderChannel.Stage ? "Stage" : signalled.SurfaceOf(t.OrderId),
+                t.Channel == OrderChannel.Stage ? t.Customer : signalled.NameOf(t.OrderId)))],
             Office(),
-            Brigade());
+            Brigade(),
+            Showtime());
+    }
+
+    private ShowtimeView Showtime()
+    {
+        var o = showtime.Options;
+        return new ShowtimeView(
+            [.. showtime.Active.Select(Run)],
+            showtime.Last is { } last ? Run(last) : null,
+            o.TicketRead.TotalSeconds, o.Bench.TotalSeconds, o.Oven.TotalSeconds,
+            o.Box.TotalSeconds, o.Handover.TotalSeconds, o.Drive.TotalSeconds);
+    }
+
+    private static StageRunView Run(StageRun run)
+    {
+        var order = run.Order;
+        var tag = order.Stage;
+        var t = tag?.Timeline ?? new StageTimeline();
+        return new StageRunView(
+            order.Id, run.Guest, order.ItemName, order.Amount, order.State.ToString(),
+            tag?.EventKey ?? StageTag.RehearsalEvent, (tag?.Source ?? StageSource.Voice).ToString(),
+            tag?.ReceivedAt ?? order.CreatedAt, order.CreatedAt,
+            t.BenchAt, t.OvenAt, t.BoxedAt, t.CourierAt, t.DepartedAt,
+            tag?.GiuseppeLine, tag?.PhotoId, tag?.RunId);
     }
 
     private async Task<IReadOnlyList<PizzaView>> LineAsync(
         IReadOnlyDictionary<string, int> tableOfOrder, CancellationToken cancellationToken)
     {
         var line = new List<PizzaView>();
+        var seen = new HashSet<string>();
+        var beat = showtime.Options;
+        void Add(Pizza p)
+        {
+            if (!seen.Add(p.Id) || p.State == PizzaState.Out)
+            {
+                return;
+            }
+
+            var recipe = RecipeCatalog.FindPizza(p.Name);
+            line.Add(new PizzaView(
+                p.Id,
+                p.Name,
+                p.OrderId,
+                p.State.ToString(),
+                p.StartedAt,
+                p.IsStage ? beat.Bench.TotalSeconds : recipe?.PreparingTime.TotalSeconds ?? 0,
+                p.IsStage ? beat.Oven.TotalSeconds : recipe?.BakingTime.TotalSeconds ?? 0,
+                tableOfOrder.TryGetValue(p.OrderId, out var table) ? table : null,
+                p.IsStage ? "Stage" : signalled.SurfaceOf(p.OrderId)));
+        }
+
+        // the stage pizzas first: however long the backlog, the one the room watches is drawn
+        foreach (var run in showtime.Active)
+        {
+            foreach (var p in run.Pizzas)
+            {
+                Add(p);
+            }
+        }
+
         foreach (var state in (PizzaState[])[PizzaState.OrderAccepted, PizzaState.Preparing, PizzaState.Baking, PizzaState.Ready])
         {
             foreach (var p in await pizzas.GetByStateAsync(state, PizzasPerState, cancellationToken))
             {
-                var recipe = RecipeCatalog.FindPizza(p.Name);
-                line.Add(new PizzaView(
-                    p.Id,
-                    p.Name,
-                    p.OrderId,
-                    p.State.ToString(),
-                    p.StartedAt,
-                    recipe?.PreparingTime.TotalSeconds ?? 0,
-                    recipe?.BakingTime.TotalSeconds ?? 0,
-                    tableOfOrder.TryGetValue(p.OrderId, out var table) ? table : null,
-                    signalled.SurfaceOf(p.OrderId)));
+                Add(p);
             }
         }
 

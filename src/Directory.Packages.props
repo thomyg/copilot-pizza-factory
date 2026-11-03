@@ -32,6 +32,7 @@
     <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageVersion Include="Azure.Identity" Version="1.21.0" />
     <PackageVersion Include="Azure.AI.ContentSafety" Version="1.0.0" />
+    <PackageVersion Include="Azure.Storage.Blobs" Version="12.26.0" />
     <!-- Azure OpenAI for Giuseppe (preview; isolated behind GiuseppeAgent) -->
     <PackageVersion Include="Azure.AI.OpenAI" Version="2.9.0-beta.1" />
 

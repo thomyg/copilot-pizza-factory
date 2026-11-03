@@ -79,6 +79,7 @@ public static class FloorWiring
         IOrderRepository orders,
         IFloorEvents floor,
         OnlineOrderDesk desk,
+        ShowtimeConductor showtime,
         FloorOptions options,
         FloorSignalLedger heard,
         StageNames names,
@@ -94,6 +95,12 @@ public static class FloorWiring
             return Results.Json(new { error = "Only the factory's MCP server may signal the floor." }, statusCode: StatusCodes.Status403Forbidden);
         }
 
+        // the stage intake's heads-up: audio arrived (or could not be read) — no order exists yet
+        if (signal.Kind is FloorEventKinds.StageIncoming or FloorEventKinds.StageMissed)
+        {
+            return StageCue(signal, floor, heard);
+        }
+
         if (signal.Kind != FloorEventKinds.OrderPlaced
             || string.IsNullOrWhiteSpace(signal.OrderId) || signal.OrderId.Length > 64
             || signal.Amount is < 1 or > 24
@@ -106,7 +113,7 @@ public static class FloorWiring
 
         // Giuseppe asks in the chat which name to put on the big screen; only a guest ordering
         // through one of our surfaces gets one, and only after the bouncer has seen it.
-        var guest = channel is FloorChannel.Copilot or FloorChannel.Teams or FloorChannel.SharePoint or FloorChannel.Web
+        var guest = channel is FloorChannel.Copilot or FloorChannel.Teams or FloorChannel.SharePoint or FloorChannel.Web or FloorChannel.Stage
             ? await names.ForStageAsync(signal.Customer, cancellationToken)
             : null;
         if (!heard.FirstTime(signal.OrderId, channel, guest))
@@ -135,10 +142,11 @@ public static class FloorWiring
         {
             // A store of its own (local development): adopt the order so the floor bakes it.
             // The order repository reports it to the floor on the way in.
-            order = await orders.AddAsync(
-                Order.Create(recipe.Name, signal.Amount, channel == FloorChannel.Copilot ? OrderChannel.Copilot : OrderChannel.Bot, customer, clock)
-                    with { Id = signal.OrderId },
-                cancellationToken);
+            var adopted = channel == FloorChannel.Stage
+                ? Order.CreateForStage(recipe.Name, Math.Min(signal.Amount, showtime.Options.MaxAmount), customer,
+                    new StageTag(signal.EventKey ?? StageTag.RehearsalEvent, signal.RunId ?? signal.OrderId, StageSource.Voice, clock.GetUtcNow()), clock)
+                : Order.Create(recipe.Name, signal.Amount, channel == FloorChannel.Copilot ? OrderChannel.Copilot : OrderChannel.Bot, customer, clock);
+            order = await orders.AddAsync(adopted with { Id = signal.OrderId }, cancellationToken);
         }
         else
         {
@@ -146,7 +154,44 @@ public static class FloorWiring
                 order.Id, FloorReportingOrderRepository.Describe(order, guest)));
         }
 
-        desk.Track(order, FulfilmentMode.Delivery, customer, clock.GetUtcNow());
+        if (order.IsStage)
+        {
+            showtime.Watch(order, guest ?? ShowtimeConductor.GuestOf(order), clock.GetUtcNow());
+        }
+        else
+        {
+            desk.Track(order, FulfilmentMode.Delivery, customer, clock.GetUtcNow());
+        }
+
+        return Results.Accepted();
+    }
+
+    /// <summary>
+    /// "Incoming order from the floor": the stage reacts the moment the presenter's phone has
+    /// delivered the audio, seconds before the order is read. Only the stage channel may cue it,
+    /// and each run cues each kind once.
+    /// </summary>
+    private static IResult StageCue(FloorSignal signal, IFloorEvents floor, FloorSignalLedger heard)
+    {
+        if (FloorChannelScope.Parse(signal.Channel) != FloorChannel.Stage
+            || string.IsNullOrWhiteSpace(signal.OrderId) || signal.OrderId.Length > 64)
+        {
+            return Results.BadRequest(new { error = "A stage cue needs the stage channel and a run id." });
+        }
+
+        if (!heard.FirstTime($"{signal.Kind}:{signal.OrderId}", FloorChannel.Autonomous))
+        {
+            return Results.Accepted();
+        }
+
+        var text = signal.Kind == FloorEventKinds.StageIncoming
+            ? "Incoming order from the floor — Giuseppe is listening…"
+            : "Giuseppe didn't quite catch that. Once more, per favore?";
+        using (FloorChannelScope.Enter(FloorChannel.Stage))
+        {
+            floor.Publish(new FloorEventDraft("Giuseppe", FloorArea.Street, signal.Kind, signal.OrderId, text));
+        }
+
         return Results.Accepted();
     }
 

@@ -13,6 +13,8 @@
 @inject OrderingGate Gate
 @inject MaitreD MaitreD
 @inject OnlineOrderDesk Desk
+@inject PizzaFactory.Web.Stage.StageDesk StageDesk
+@inject ShowtimeConductor Showtime
 @implements IDisposable
 
 <PageTitle>The Engine Room</PageTitle>
@@ -56,6 +58,60 @@
             <p class="note">@Note(
                 "The factory runs itself. Every number on this line moves with zero humans involved — that's the perpetuum mobile your guests are watching next door.",
                 $"One BackgroundService (FactoryWorker) ticks DoughMaster → Pizzaiolo → Procurement → CrisisWatch every {Options.TickInterval.TotalSeconds:0}s. Prep caps at {Options.PrepCapacity}, the oven at {Options.OvenCapacity} — that's why Rush Hour visibly piles up at 'ordered'.")</p>
+        </section>
+
+        <section class="panel showtime" data-testid="showtime-console">
+            <h2>🎤 Showtime — Ordine dal Palco</h2>
+            <div class="lights">
+                @foreach (var light in _lights)
+                {
+                    <span class="chip light @(light.Ok ? "ok" : "off")" title="@light.Detail">@(light.Ok ? "🟢" : "🔴") @light.Name · @light.Detail</span>
+                }
+                <button class="small" @onclick="RefreshLightsAsync">Check again</button>
+            </div>
+            <div class="chaos-grid">
+                <div class="chaos-card">
+                    <h3>✍️ Order from the floor (fallback)</h3>
+                    <p>The phone or the network gave up? Type it in — the stage runs the same choreography.</p>
+                    <input placeholder="First name" @bind="_stageGuest" data-testid="stage-guest" />
+                    <select @bind="_stagePizza" data-testid="stage-pizza">
+                        @foreach (var pizza in PizzaFactory.Domain.Recipes.RecipeCatalog.Menu)
+                        {
+                            <option value="@pizza">@pizza</option>
+                        }
+                    </select>
+                    <button @onclick="PlaceStageOrderAsync" data-testid="stage-send">Send from the floor</button>
+                </div>
+                <div class="chaos-card">
+                    <h3>🔁 Replay the last one</h3>
+                    <p>Same name, same pizza, the whole run again — for a late room or a second angle.</p>
+                    <button @onclick="ReplayStageOrderAsync">Replay</button>
+                </div>
+                <div class="chaos-card">
+                    <h3>🧹 Clear rehearsal runs</h3>
+                    <p>Closes rehearsal stage orders still on the lane. The show's own orders are never touched.</p>
+                    <button @onclick="ClearRehearsalAsync">Clear</button>
+                </div>
+            </div>
+            <div class="chips">
+                <span class="chip">🎪 show: <strong>@StageDesk.EventKey</strong></span>
+                <span class="chip">⏱️ @Showtime.Options.ToVespa.TotalSeconds.ToString("0") s order → Vespa</span>
+                @foreach (var run in Showtime.Active)
+                {
+                    <span class="chip">🍕 @run.Guest · @run.Order.ItemName · @run.Order.State</span>
+                }
+                @if (Showtime.Last is { } last)
+                {
+                    <span class="chip">🛵 last: @last.Guest · @last.Order.ItemName · @(last.Order.Stage?.SentenceToVespa?.TotalSeconds.ToString("0") ?? "?") s</span>
+                }
+            </div>
+            @if (!string.IsNullOrEmpty(_stageMessage))
+            {
+                <p class="chaos-result">@_stageMessage</p>
+            }
+            <p class="note">@Note(
+                "Someone in the room orders, the presenter speaks it into the phone, and their pizza runs the whole house in under a minute — then Copilot remembers who it was.",
+                $"iPhone Shortcut → Function (key per device) → Speech fast transcription (Entra) → Bouncer → gpt-5.2-chat structured output (heuristic fallback) → Cosmos (channel Stage + StageTag) → floor signal. ShowtimeConductor runs the lane on its own {Showtime.Options.Tick.TotalMilliseconds:0} ms clock: priority, fixed pacing, no stock dependency; the rest of the house keeps running.")</p>
         </section>
 
         <section class="panel">
@@ -178,12 +234,47 @@
 
     private TrattoriaSnapshot Dining => MaitreD.Snapshot();
 
+    private IReadOnlyList<PizzaFactory.Web.Stage.StageLight> _lights = [];
+    private string? _stageGuest;
+    private string _stagePizza = "Margherita";
+    private string? _stageMessage;
+
+    private async Task RefreshLightsAsync()
+    {
+        _lights = await StageDesk.LightsAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task PlaceStageOrderAsync()
+    {
+        var (order, error) = await StageDesk.PlaceAsync(_stageGuest, _stagePizza);
+        _stageMessage = order is null ? $"🤌 {error}" : $"🎤 {order.CustomerName}'s {order.ItemName} is on the lane. Look at the stage.";
+        Events.RecordDirector($"typed a stage order: {order?.ItemName} for {order?.CustomerName}");
+        _stageGuest = null;
+        await RefreshNowAsync();
+    }
+
+    private async Task ReplayStageOrderAsync()
+    {
+        var (order, error) = await StageDesk.ReplayLastAsync();
+        _stageMessage = order is null ? $"🤷 {error}" : $"🔁 {order.CustomerName}'s {order.ItemName} — once more, with feeling.";
+        await RefreshNowAsync();
+    }
+
+    private async Task ClearRehearsalAsync()
+    {
+        var cleared = await StageDesk.ClearRehearsalAsync();
+        _stageMessage = $"🧹 {cleared} rehearsal run(s) cleared.";
+        await RefreshNowAsync();
+    }
+
 
     private string Note(string suits, string nerds) => _nerdMode ? nerds : suits;
 
     protected override async Task OnInitializedAsync()
     {
         _snapshot = await Snapshots.GetAsync();
+        _ = RefreshLightsAsync();
         _cts = new CancellationTokenSource();
         _timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
         _ = RefreshLoopAsync(_cts.Token);

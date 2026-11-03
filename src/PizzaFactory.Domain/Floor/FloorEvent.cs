@@ -21,6 +21,9 @@ public enum FloorChannel
 
     /// <summary>The Engine Room's levers. Set by the app, never accepted from a header.</summary>
     Presenter,
+
+    /// <summary>Live from the conference stage: an audience member's order, spoken into the presenter's phone.</summary>
+    Stage,
 }
 
 /// <summary>The room an event belongs to, so the stage knows where to look.</summary>
@@ -62,6 +65,15 @@ public static class FloorEventKinds
     public const string TimeOffDeclined = "timeoff.declined";
     public const string ShiftAssigned = "shift.assigned";
     public const string AbsenceReported = "absence.reported";
+
+    /// <summary>The presenter's phone just delivered audio; the order is still being read.</summary>
+    public const string StageIncoming = "stage.incoming";
+
+    /// <summary>The stage order reached its next step (bench, oven, box, courier, gone).</summary>
+    public const string StageStep = "stage.step";
+
+    /// <summary>The intake gave up (could not hear an order); the stage says so, kindly.</summary>
+    public const string StageMissed = "stage.missed";
 
     public const string Escalation = "escalation";
     public const string AgentToolCall = "agent.tool";

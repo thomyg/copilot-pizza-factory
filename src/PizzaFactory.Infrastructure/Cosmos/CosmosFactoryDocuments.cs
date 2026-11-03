@@ -15,6 +15,9 @@ internal sealed class PizzaDocument
     public DateTimeOffset? StartedAt { get; set; }
     public DateTimeOffset? ReadyAt { get; set; }
 
+    /// <summary>Showtime lane. Absent (false) on older documents.</summary>
+    public bool IsStage { get; set; }
+
     public static PizzaDocument From(Pizza p) => new()
     {
         Id = p.Id,
@@ -25,6 +28,7 @@ internal sealed class PizzaDocument
         CustomerName = p.CustomerName,
         StartedAt = p.StartedAt,
         ReadyAt = p.ReadyAt,
+        IsStage = p.IsStage,
     };
 
     public Pizza ToPizza() => new()
@@ -36,6 +40,7 @@ internal sealed class PizzaDocument
         CustomerName = CustomerName,
         StartedAt = StartedAt,
         ReadyAt = ReadyAt,
+        IsStage = IsStage,
     };
 }
 

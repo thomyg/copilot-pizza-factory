@@ -15,7 +15,39 @@ public sealed record FloorSnapshot(
     DiningView Dining,
     IReadOnlyList<TicketView> Tickets,
     OfficeView Office,
-    IReadOnlyList<StaffView> Staff);
+    IReadOnlyList<StaffView> Staff,
+    ShowtimeView? Showtime = null);
+
+/// <summary>The showtime lane: stage orders running now, the last one that left, and the beat sheet in seconds.</summary>
+public sealed record ShowtimeView(
+    IReadOnlyList<StageRunView> Active,
+    StageRunView? Last,
+    double TicketRead,
+    double Bench,
+    double Oven,
+    double Box,
+    double Handover,
+    double Drive);
+
+/// <summary>One stage order with its clock. ReceivedAt starts the stopwatch the audience sees.</summary>
+public sealed record StageRunView(
+    string OrderId,
+    string Guest,
+    string Pizza,
+    int Amount,
+    string State,
+    string EventKey,
+    string Source,
+    DateTimeOffset ReceivedAt,
+    DateTimeOffset OrderedAt,
+    DateTimeOffset? BenchAt,
+    DateTimeOffset? OvenAt,
+    DateTimeOffset? BoxedAt,
+    DateTimeOffset? CourierAt,
+    DateTimeOffset? DepartedAt,
+    string? GiuseppeLine,
+    string? PhotoId,
+    string? RunId = null);
 
 public sealed record ServiceView(bool Open, double? MinutesLeft);
 

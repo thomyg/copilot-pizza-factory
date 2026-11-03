@@ -130,7 +130,7 @@ public sealed class DemoDirector(IOrderRepository orders, IStockRepository stock
         var cutoff = DateTimeOffset.UtcNow - olderThan;
         var book = (await orders.ListAsync(cancellationToken)).ToDictionary(o => o.Id);
         var stale = book.Values
-            .Where(o => o.State is OrderState.Created or OrderState.Started && o.CreatedAt < cutoff && keep?.Invoke(o.Id) != true)
+            .Where(o => !o.IsStage && o.State is OrderState.Created or OrderState.Started && o.CreatedAt < cutoff && keep?.Invoke(o.Id) != true)
             .Select(o => o.Id)
             .ToHashSet();
 

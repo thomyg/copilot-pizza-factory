@@ -188,7 +188,8 @@ public sealed class OnlineOrderDesk(
             cooking = [.. _tickets.Where(t => t.State == TicketState.Cooking)];
         }
 
-        foreach (var ticket in cooking)
+        // stage tickets are handed over by the showtime lane, on its own beat
+        foreach (var ticket in cooking.Where(t => t.Channel != OrderChannel.Stage))
         {
             if (!readyOrders.TryGetValue(ticket.OrderId, out var order))
             {
@@ -224,8 +225,26 @@ public sealed class OnlineOrderDesk(
         }
     }
 
+    /// <summary>The showtime lane's handover: the stage ticket is done, the courier is gone.</summary>
+    public void CompleteStage(string orderId, DateTimeOffset now)
+    {
+        lock (_tickets)
+        {
+            var index = _tickets.FindIndex(t => t.OrderId == orderId);
+            if (index < 0 || _tickets[index].State == TicketState.Done)
+            {
+                return;
+            }
+
+            var ticket = _tickets[index];
+            _tickets[index] = ticket with { State = TicketState.Done, ReadyAt = ticket.ReadyAt ?? now };
+            feed.Post(now, $"🛵 Stage order gone — {ticket.Amount}× {ticket.Pizza} racing to {ticket.Customer}.");
+        }
+    }
+
     public static string ChannelEmoji(OrderChannel channel) => channel switch
     {
+        OrderChannel.Stage => "🎤",
         OrderChannel.Online => "🌐",
         OrderChannel.Bot => "💬",
         OrderChannel.Copilot => "🤖",

@@ -359,7 +359,8 @@ export class Live {
         this.w.boardSlips.forEach((slip, i) => {
             const t = cooking[i];
             slip.visible = !!t;
-            if (t) slip.material = t.surface ? M('#8b8ff0', { emissive: '#5b5fc7', emissiveIntensity: .4 }) : M('#ffffff');
+            if (t) slip.material = t.surface === 'Stage' ? M('#f2c063', { emissive: '#e2932a', emissiveIntensity: .6 })
+                : t.surface ? M('#8b8ff0', { emissive: '#5b5fc7', emissiveIntensity: .4 }) : M('#ffffff');
         });
         this.w.counterBoxes.forEach((b, i) => {
             const t = recent[i];

@@ -9,13 +9,14 @@ import { buildWorld } from './world.js';
 import { Live } from './live.js';
 import { Hud, ZONES } from './hud.js';
 
-const SPOTLIT = ['Copilot', 'Teams', 'SharePoint', 'Web', 'Presenter'];
+const SPOTLIT = ['Copilot', 'Teams', 'SharePoint', 'Web', 'Presenter', 'Stage'];
 // Knock-on effects of a decision (approving a day off records the absence, fills the shift):
 // they go in the feed, but the banner belongs to the decision itself.
 const CONSEQUENCES = ['absence.reported', 'shift.assigned'];
 // An order from Microsoft 365 is followed from the chat to the door: a banner at every station,
 // the glow and (with Director on) the camera walk with it, and the tracker shows its steps.
-const M365 = ['Copilot', 'Teams', 'SharePoint'];
+const M365 = ['Copilot', 'Teams', 'SharePoint', 'Stage'];
+const STAGE_STEPS = ['Ordered', 'On the bench', 'In the oven', 'Boxed', 'On the Vespa'];
 const RANK = { OrderAccepted: 0, Preparing: 1, Baking: 2, Ready: 3 };
 const FOLLOW_GIVE_UP_MS = 5 * 60 * 1000;   // a stuck order (service closed, oven full) stops being followed
 const FOLLOW_LINGER_MS = 8000;             // after it leaves, stay on the courier this long
@@ -164,6 +165,8 @@ export function init(rootId, dotnet, snapshot, events) {
 export function apply(snapshot) {
     if (!S || !snapshot) return;
     S.snap = snapshot;
+    // server clock minus ours: the stopwatch counts in the server's time, like the timeline it shows
+    S.offset = Date.parse(snapshot.at) - Date.now();
     S.live.apply(snapshot);
     S.root.dataset.seq = String(snapshot.seq);
     followOn(snapshot);
@@ -174,6 +177,19 @@ export function event(e) {
     S.hud.addEvents([e]);
     S.live.onEvent(e);
     S.root.dataset.lastEvent = String(e.seq);
+    if (e.kind === 'stage.incoming') {
+        // the phone has delivered; the order is still being read — the room sees it coming
+        S.hud.showtime('listening', { from: Date.parse(e.at), stopAt: 0, runId: e.subject });
+        S.listening = { runId: e.subject, until: performance.now() + 20000 };
+        S.root.dataset.showtime = 'listening';
+        spotlight(S.world.pickables.find((o) => o.userData.pick.kind === 'takeaway'));
+        return;
+    }
+    if (e.kind === 'stage.missed') {
+        S.hud.showtime('missed');
+        S.root.dataset.showtime = 'missed';
+        return;
+    }
     if (!SPOTLIT.includes(e.channel) || CONSEQUENCES.includes(e.kind)) return;
     S.hud.banner(e);
     if (e.kind === 'order.placed' && M365.includes(e.channel) && e.subject) {
@@ -210,9 +226,46 @@ function journeyStep(f, snap) {
     return Math.max(f.step, step);
 }
 
+/** A stage order the stage has not heard announced (a reload, a lost event) is still followed. */
+function adoptStageRun(snap) {
+    const active = snap.showtime?.active ?? [];
+    const run = (S.listening && active.find((r) => r.runId === S.listening.runId)) || active[active.length - 1];
+    if (!run || S.follow?.orderId === run.orderId || S.followed?.has(run.orderId)) return;
+    if (S.follow?.channel === 'Stage' && active.some((r) => r.orderId === S.follow.orderId)) return;
+    S.follow = { orderId: run.orderId, channel: 'Stage', label: `${run.amount}× ${run.pizza} for ${run.guest}`, at: run.orderedAt, step: 0, since: performance.now(), doneAt: 0, manual: false, track: null };
+    S.root.dataset.follow = run.orderId;
+    S.root.dataset.followStep = '0';
+}
+
+/** The big showtime card: name, pizza, step and the stopwatch, then the finale when the Vespa leaves. */
+function showtimeOn(snap, f) {
+    if (f?.channel !== 'Stage') return;
+    const run = [...(snap.showtime?.active ?? []), snap.showtime?.last].find((r) => r?.orderId === f.orderId);
+    if (!run) return;
+    const from = Date.parse(run.receivedAt);
+    // Giuseppe is listening to a new order: only that order (same run) may take the card back
+    if (S.listening && performance.now() < S.listening.until && run.runId !== S.listening.runId) return;
+    if (S.listening && run.runId === S.listening.runId) S.listening = null;
+    if (f.step >= 4) {
+        if (S.hud.sw?.mode === 'finale' && S.hud.sw.orderId === run.orderId) return;
+        if (!run.courierAt) return;
+        const stopAt = Date.parse(run.courierAt);
+        const seconds = Math.round((stopAt - from) / 1000);
+        S.hud.showtime('finale', { run, orderId: run.orderId, from, stopAt, seconds, cardUrl: run.photoId ? `/api/stage/photos/${encodeURIComponent(run.photoId)}/postcard` : null });
+        S.root.dataset.showtime = 'finale';
+        S.root.dataset.showtimeSeconds = String(seconds);
+        (S.followed ??= new Set()).add(run.orderId);
+        return;
+    }
+    S.hud.showtime('run', { run, orderId: run.orderId, from, stopAt: 0, step: f.step, stepName: STAGE_STEPS[f.step] });
+    S.root.dataset.showtime = 'run';
+}
+
 function followOn(snap) {
+    adoptStageRun(snap);
     const f = S.follow;
     if (!f) return;
+    showtimeOn(snap, f);
     const now = performance.now();
     // ordered before Open was pressed: it waits with the house, so the give-up clock waits too
     if (!snap.service.open) f.since = now;
@@ -226,16 +279,18 @@ function followOn(snap) {
     if (step === f.step) return;
     f.step = step;
     S.root.dataset.followStep = String(step);
+    showtimeOn(snap, f);
     const t = snap.tickets.find((x) => x.orderId === f.orderId);
     if (t) f.label = `${t.amount}× ${t.pizza}${t.guest ? ` for ${t.guest}` : ''}`;
-    const who = `${f.label} · via ${f.channel}`;
+    const who = f.channel === 'Stage' ? `${f.label} · from the floor` : `${f.label} · via ${f.channel}`;
     const W = S.world, takeaway = W.pickables.find((o) => o.userData.pick.kind === 'takeaway');
     const bench = [...S.live.pizzas.values()].find((x) => x.view.orderId === f.orderId)?.mesh;
     const say = (actor, text) => S.hud.banner({ seq: `f${f.orderId}-${step}`, channel: f.channel, actor, text, who });
     let target = null;
-    if (step === 1) { say('Pizzaiolo', 'On the bench: dough stretched, toppings going on.'); target = bench ?? W.agents.pizzaiolo; }
-    else if (step === 2) { say('Fornaio', 'Into the wood-fired oven. Ninety seconds of drama.'); target = W.mouth; }
-    else if (step === 3) { say('Asporto', 'Out of the oven and boxed at the Asporto counter.'); target = takeaway; }
+    const stage = f.channel === 'Stage';
+    if (step === 1) { say('Pizzaiolo', stage ? 'Straight to the front of the line: dough stretched, toppings going on.' : 'On the bench: dough stretched, toppings going on.'); target = bench ?? W.agents.pizzaiolo; }
+    else if (step === 2) { say('Fornaio', stage ? 'Into the wood-fired oven. In Napoli ninety seconds; on a stage, stage time.' : 'Into the wood-fired oven. Ninety seconds of drama.'); target = W.mouth; }
+    else if (step === 3) { say('Asporto', stage ? `Boxed at the Asporto counter, name on the lid${t?.guest ? `: ${t.guest}` : ''}.` : 'Out of the oven and boxed at the Asporto counter.'); target = takeaway; }
     else if (step === 4) {
         f.doneAt = now;
         const rider = S.live.rides.get(f.orderId);
@@ -410,6 +465,7 @@ function theme() {
 function frame(now) {
     if (!S) return;
     const dt = Math.min(.1, S.clock.getDelta());
+    S.hud.tickShowtime(S.offset ?? 0);
     if (S.tween) {
         const t = S.tween, k = Math.min(1, (now - t.t0) / t.dur), e = k < .5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
         const off = S.camera.position.clone().sub(S.controls.target);

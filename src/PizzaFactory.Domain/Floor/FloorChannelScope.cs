@@ -34,6 +34,7 @@ public static class FloorChannelScope
             "teams" => FloorChannel.Teams,
             "sharepoint" => FloorChannel.SharePoint,
             "web" => FloorChannel.Web,
+            "stage" => FloorChannel.Stage,
             _ => null,
         };
 

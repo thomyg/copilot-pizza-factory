@@ -38,4 +38,10 @@ public enum OrderChannel
     Guest,
     Copilot,
     Phone,
+
+    /// <summary>
+    /// Ordered live from a conference stage: the presenter speaks an audience member's order into
+    /// a phone. Runs the showtime lane (priority, fixed pacing) and carries a <see cref="Entities.StageTag"/>.
+    /// </summary>
+    Stage,
 }

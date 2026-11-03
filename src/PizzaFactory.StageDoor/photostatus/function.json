@@ -1,0 +1,6 @@
+{
+  "bindings": [
+    { "type": "httpTrigger", "authLevel": "function", "direction": "in", "name": "req", "methods": [ "get" ], "route": "stage/photos/{id}" },
+    { "type": "http", "direction": "out", "name": "res" }
+  ]
+}

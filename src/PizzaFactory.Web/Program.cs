@@ -1,3 +1,4 @@
+using PizzaFactory.Web.Stage;
 using PizzaFactory.BackOffice;
 using PizzaFactory.Domain;
 using PizzaFactory.Factory;
@@ -57,7 +58,10 @@ builder.Services.AddPizzaFactoryFloor(builder.Configuration.GetSection(FactoryOp
 
 // The dining room: 17 tables, online orders, pre-orders. It trades only while a service
 // window is open; the Play button and the SharePoint hero both open one.
-builder.Services.AddTrattoria(builder.Configuration.GetSection(TrattoriaOptions.SectionName).Bind);
+builder.Services.AddStageDesk(builder.Configuration);
+builder.Services.AddTrattoria(
+    builder.Configuration.GetSection(TrattoriaOptions.SectionName).Bind,
+    builder.Configuration.GetSection(ShowtimeOptions.SectionName).Bind);
 
 // TrattoriaSoft ERP 3000: rota, absences, purchase orders with an approval gate on big
 // spending, invoices (incl. the A2A supplier's paper trail), and the delivery-dock worker.
@@ -157,6 +161,7 @@ app.MapGiuseppeChatApi();
 app.MapNonnaApi();
 app.MapTrattoriaApi();
 app.MapFloorApi();
+app.MapStageApi();
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>()

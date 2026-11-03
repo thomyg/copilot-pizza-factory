@@ -15,6 +15,9 @@ internal sealed class OrderDocument
     public string? CustomerName { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
 
+    /// <summary>Only on stage orders. Absent on every older document, which reads back as null.</summary>
+    public StageTag? Stage { get; set; }
+
     public static OrderDocument From(Order o) => new()
     {
         Id = o.Id,
@@ -25,6 +28,7 @@ internal sealed class OrderDocument
         State = o.State,
         CustomerName = o.CustomerName,
         CreatedAt = o.CreatedAt,
+        Stage = o.Stage,
     };
 
     public Order ToOrder() => new()
@@ -36,6 +40,7 @@ internal sealed class OrderDocument
         State = State,
         CustomerName = CustomerName,
         CreatedAt = CreatedAt,
+        Stage = Stage,
     };
 }
 

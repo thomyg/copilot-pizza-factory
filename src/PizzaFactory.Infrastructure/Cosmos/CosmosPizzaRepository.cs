@@ -14,6 +14,22 @@ public sealed class CosmosPizzaRepository : IPizzaRepository
     public CosmosPizzaRepository(CosmosClient client, CosmosOptions options) =>
         _container = client.GetContainer(options.Database, options.PizzasContainer);
 
+    public async Task<IReadOnlyList<Pizza>> GetByOrderAsync(string orderId, CancellationToken cancellationToken = default)
+    {
+        var query = new QueryDefinition("SELECT * FROM c WHERE c.orderId = @orderId").WithParameter("@orderId", orderId);
+        var results = new List<Pizza>();
+        using var iterator = _container.GetItemQueryIterator<PizzaDocument>(query);
+        while (iterator.HasMoreResults)
+        {
+            foreach (var doc in await iterator.ReadNextAsync(cancellationToken))
+            {
+                results.Add(doc.ToPizza());
+            }
+        }
+
+        return results;
+    }
+
     public async Task<IReadOnlyList<Pizza>> GetByStateAsync(PizzaState state, int take, CancellationToken cancellationToken = default)
     {
         var query = new QueryDefinition("SELECT * FROM c WHERE c.state = @state").WithParameter("@state", state.ToString());

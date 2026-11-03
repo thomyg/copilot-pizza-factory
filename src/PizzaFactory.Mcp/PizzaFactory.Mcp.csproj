@@ -19,6 +19,7 @@
     <ProjectReference Include="..\PizzaFactory.Domain\PizzaFactory.Domain.csproj" />
     <ProjectReference Include="..\PizzaFactory.Infrastructure\PizzaFactory.Infrastructure.csproj" />
     <ProjectReference Include="..\PizzaFactory.ServiceDefaults\PizzaFactory.ServiceDefaults.csproj" />
+    <ProjectReference Include="..\PizzaFactory.Stage\PizzaFactory.Stage.csproj" />
   </ItemGroup>
 
 </Project>

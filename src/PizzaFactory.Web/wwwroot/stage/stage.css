@@ -220,3 +220,48 @@
     .st-inspector { top: auto; bottom: 16px; left: 16px; right: 16px; width: auto; max-height: 42%; }
     .st-mapctl { display: none; }
 }
+
+/* ─────────────────────────── showtime: the stage order, for the back row ─────────────────────────── */
+.stage-root { --st-stage: #d9822b; --st-stage-glow: rgba(226, 147, 42, .45); }
+.st-banner.stage { border-color: var(--st-stage); }
+.st-banner.stage .badge { background: var(--st-stage); font-size: 22px; }
+.st-banner.stage .who { color: var(--st-stage); }
+
+.st-showtime { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); z-index: 6;
+    width: min(880px, calc(100% - 32px)); display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "badge badge badge" "main main clock" "line line line" "dots dots dots" "card card card";
+    gap: 4px 20px; padding: 16px 24px 18px; border-radius: 18px; background: var(--st-panel-solid); color: var(--st-ink);
+    border: 2px solid var(--st-stage); box-shadow: 0 0 0 6px var(--st-stage-glow), var(--st-shadow); animation: st-sw-in .45s cubic-bezier(.2, .8, .2, 1); }
+.st-showtime[hidden] { display: none; }
+.st-sw-badge { grid-area: badge; font-size: 14px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--st-stage); }
+.st-sw-badge::before { content: '🎤 '; }
+.st-sw-main { grid-area: main; min-width: 0; }
+.st-sw-name { font-family: var(--font-display, 'Fraunces', Georgia, serif); font-size: clamp(34px, 5.2vw, 64px); font-weight: 800; line-height: 1.02; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.st-sw-what { margin-top: 6px; font-size: clamp(18px, 2.2vw, 28px); font-weight: 700; color: var(--st-muted); }
+.st-sw-clock { grid-area: clock; align-self: end; font-family: var(--st-mono); font-variant-numeric: tabular-nums; font-size: clamp(40px, 6vw, 76px); font-weight: 800; color: var(--st-stage); line-height: 1; }
+.st-sw-clock small { font-size: .4em; margin-left: 4px; color: var(--st-muted); }
+.st-sw-line { grid-area: line; font-style: italic; font-size: clamp(15px, 1.6vw, 20px); color: var(--st-muted); min-height: 0; }
+.st-sw-line:empty { display: none; }
+.st-sw-dots { grid-area: dots; display: flex; gap: 10px; margin-top: 8px; }
+.st-sw-dots i { flex: 1; height: 8px; border-radius: 4px; background: var(--st-line); transition: background .4s; }
+.st-sw-dots i.done { background: var(--st-stage); }
+.st-sw-dots i.on { background: linear-gradient(90deg, var(--st-stage), var(--st-line)); background-size: 200% 100%; animation: st-sw-run 1.2s linear infinite; }
+.st-showtime[data-mode="listening"] .st-sw-dots i { animation: st-sw-listen 1s ease-in-out infinite; }
+.st-showtime[data-mode="listening"] .st-sw-dots i:nth-child(2) { animation-delay: .1s; }
+.st-showtime[data-mode="listening"] .st-sw-dots i:nth-child(3) { animation-delay: .2s; }
+.st-showtime[data-mode="listening"] .st-sw-dots i:nth-child(4) { animation-delay: .3s; }
+.st-showtime[data-mode="listening"] .st-sw-dots i:nth-child(5) { animation-delay: .4s; }
+.st-showtime[data-mode="missed"] { border-color: var(--st-muted); box-shadow: var(--st-shadow); }
+.st-showtime[data-mode="finale"] { box-shadow: 0 0 0 10px var(--st-stage-glow), var(--st-shadow); }
+.st-showtime[data-mode="finale"] .st-sw-name { font-size: clamp(28px, 4.2vw, 52px); }
+.st-sw-card { grid-area: card; width: 100%; max-height: 52vh; object-fit: contain; margin-top: 12px; border-radius: 12px; animation: st-sw-in .8s ease-out; }
+@keyframes st-sw-in { from { opacity: 0; transform: translate(-50%, -14px) scale(.98); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
+.st-sw-card { animation-name: st-sw-card; }
+@keyframes st-sw-card { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: scale(1); } }
+@keyframes st-sw-run { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@keyframes st-sw-listen { 0%, 100% { transform: scaleY(1); background: var(--st-line); } 50% { transform: scaleY(2.4); background: var(--st-stage); } }
+@media (prefers-reduced-motion: reduce) { .st-showtime, .st-sw-card, .st-sw-dots i { animation: none !important; } }
+.st-tracker.following.stage { border-color: var(--st-stage); box-shadow: 0 0 0 2px var(--st-stage), 0 10px 30px rgba(0,0,0,.18); }
+.st-tracker.following.stage .st-tracker-head b { color: var(--st-stage); }
+.st-tracker.following.stage .st-step.done::before, .st-tracker.following.stage .st-step.active::before, .st-tracker.following.stage .st-step.done .node { background: var(--st-stage); }
+.st-tracker.following.stage .st-step.active .node { box-shadow: 0 0 0 3px var(--st-stage); }
+.st-sw-clock span { letter-spacing: -.02em; }

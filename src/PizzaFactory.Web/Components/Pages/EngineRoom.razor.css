@@ -271,3 +271,9 @@
     margin-bottom: 0.45rem;
     line-height: 1.45;
 }
+
+.showtime { border: 2px solid #d9822b; }
+.showtime .lights { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; align-items: center; }
+.showtime .light.off { opacity: .85; border-color: #c93a21; }
+.showtime input, .showtime select { width: 100%; margin: 4px 0; padding: 6px 8px; font: inherit; }
+.showtime button.small { padding: 4px 10px; font-size: 12px; }
