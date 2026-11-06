@@ -38,6 +38,24 @@ public class McpEndToEndTests(WebApplicationFactory<Program> factory) : IClassFi
     }
 
     [Fact]
+    public async Task no_tool_parameter_has_a_union_type_because_copilot_drops_such_tools()
+    {
+        await using var client = await ConnectAsync();
+
+        foreach (var tool in await client.ListToolsAsync())
+        {
+            var schema = tool.ProtocolTool.InputSchema;
+            if (!schema.TryGetProperty("properties", out var props)) continue;
+            foreach (var p in props.EnumerateObject())
+            {
+                Assert.True(
+                    !p.Value.TryGetProperty("type", out var type) || type.ValueKind == System.Text.Json.JsonValueKind.String,
+                    $"{tool.Name}.{p.Name} has type {p.Value}");
+            }
+        }
+    }
+
+    [Fact]
     public async Task create_order_and_list_round_trip_over_the_protocol()
     {
         await using var client = await ConnectAsync();

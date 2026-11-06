@@ -54,7 +54,7 @@ public sealed class StageTools(IOrderRepository orders, StageOptions? stage = nu
     [Description("The pizzas ordered LIVE FROM THE CONFERENCE STAGE (the 'demo pizza', 'Bühnenpizza', 'die Pizza von vorhin'): who in the audience ordered it (first name), which pizza, the sentence that was spoken on stage, and how many seconds it took from that sentence to the delivery Vespa leaving. Newest first. Also returns the room photo's headcount and Giuseppe's catering quote for the whole hall, when a photo was taken. The result renders as a card with the postcard of the room, so never paste the postcard link. Use this for questions like 'who ordered the last demo pizza?', 'wer hat die letzte Demo-Pizza bestellt?', 'wie schnell war die Pizza?'.")]
     public async Task<CallToolResult> StageOrdersToolAsync(
         [Description("How many stage orders to return, newest first (1 to 5). Default 1: the last one.")] int take = 1,
-        [Description("Optional show key, e.g. 'frontier-wien-2026-11-10'. Omit to use the show that is on now.")] string? eventKey = null,
+        [Description("Optional show key, e.g. 'frontier-wien-2026-11-10'. Omit to use the show that is on now.")] string eventKey = "",
         CancellationToken cancellationToken = default)
     {
         var found = await GetStageOrdersAsync(take, eventKey, cancellationToken);

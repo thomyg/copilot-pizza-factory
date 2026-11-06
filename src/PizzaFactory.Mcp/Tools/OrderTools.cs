@@ -24,9 +24,11 @@ public sealed class OrderTools(IOrderRepository orders, IFloorSignalSender? sign
     public async Task<OrderSummary> CreateOrderAsync(
         [Description("Pizza name from the menu, e.g. 'Hawaii' or 'Diavolo'.")] string pizza,
         [Description("How many of this pizza to make (1 to 24).")] int amount,
-        [Description("The first name the guest asked to show on the factory's live stage screen. Ask them; never use their account name or email. Use 'a guest' if they prefer not to say.")] string? customerName = null,
+        [Description("The first name the guest asked to show on the factory's live stage screen. Ask them; never use their account name or email. Use 'a guest' if they prefer not to say.")] string customerName = "",
         CancellationToken cancellationToken = default)
     {
+        // plain string, not string?: Copilot's tool validation drops tools whose schema says ["string","null"]
+        var guest = string.IsNullOrWhiteSpace(customerName) ? null : customerName.Trim();
         if (amount > MaxAmountPerOrder)
         {
             throw new ArgumentException(
@@ -43,13 +45,13 @@ public sealed class OrderTools(IOrderRepository orders, IFloorSignalSender? sign
 
         var channel = caller?.Current;
         var order = await orders.AddAsync(
-            Order.Create(recipe.Name, amount, channel == "copilot" ? OrderChannel.Copilot : OrderChannel.Bot, customerName),
+            Order.Create(recipe.Name, amount, channel == "copilot" ? OrderChannel.Copilot : OrderChannel.Bot, guest),
             cancellationToken);
 
         if (signals is not null)
         {
             await signals.SendAsync(
-                new FloorSignal(FloorEventKinds.OrderPlaced, order.Id, order.ItemName, order.Amount, customerName, channel),
+                new FloorSignal(FloorEventKinds.OrderPlaced, order.Id, order.ItemName, order.Amount, guest, channel),
                 cancellationToken);
         }
 
@@ -70,7 +72,7 @@ public sealed class OrderTools(IOrderRepository orders, IFloorSignalSender? sign
     [McpServerTool(Name = "list_orders")]
     [Description("List orders, optionally filtered by state (created, started, ready, delivered).")]
     public async Task<IReadOnlyList<OrderSummary>> ListOrdersAsync(
-        [Description("Optional state filter. Omit to list all orders.")] string? state = null,
+        [Description("Optional state filter. Omit to list all orders.")] string state = "",
         CancellationToken cancellationToken = default)
     {
         var list = state is { Length: > 0 } && Enum.TryParse<OrderState>(state, ignoreCase: true, out var parsed)
