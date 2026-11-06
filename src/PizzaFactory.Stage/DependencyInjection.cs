@@ -80,7 +80,9 @@ public static class DependencyInjection
             ? new NoPainter()
             : new ImageModelPostcardPainter(sp.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(ImageModelPostcardPainter)), sp.GetRequiredService<TokenCredential>(), options));
 
-        var safety = configuration["ContentSafety:Endpoint"];
+        // image analysis is not offered in every Content Safety region (not in Germany West Central):
+        // Stage:PostcardSafetyEndpoint points the postcard check at a resource that has it
+        var safety = configuration["Stage:PostcardSafetyEndpoint"] is { Length: > 0 } imageSafety ? imageSafety : configuration["ContentSafety:Endpoint"];
         services.AddSingleton<IPostcardCheck>(sp => string.IsNullOrWhiteSpace(safety)
             ? new UncheckedPostcards()
             : new ContentSafetyPostcardCheck(new Uri(safety), sp.GetRequiredService<TokenCredential>()));
