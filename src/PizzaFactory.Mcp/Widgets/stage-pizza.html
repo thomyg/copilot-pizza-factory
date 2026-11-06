@@ -28,6 +28,15 @@
   .postcard .stamp { position: absolute; right: 12px; top: 12px; background: rgba(0,0,0,.55); color: #fff;
     padding: 4px 10px; border-radius: 999px; font-size: 13px; letter-spacing: .02em; }
   .postcard .empty { position: absolute; inset: 0; display: grid; place-items: center; font-size: 64px; }
+  .postcard .shade { position: absolute; inset: auto 0 0 0; height: 62%;
+    background: linear-gradient(to top, rgba(12,8,6,.88), rgba(12,8,6,.45) 55%, rgba(12,8,6,0)); }
+  .postcard .over { position: absolute; left: 18px; right: 18px; bottom: 14px; color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,.6); }
+  .postcard .over .name { font-size: 40px; }
+  .postcard .over .pizza { color: #ffd3a8; font-size: 24px; }
+  .postcard .over .live { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; opacity: .85; margin-bottom: 2px; }
+  .postcard .clock { position: absolute; left: 12px; top: 12px; background: #2f7d4f; color: #fff; font-weight: 700;
+    padding: 6px 12px; border-radius: 999px; font-size: 18px; box-shadow: 0 2px 10px rgba(0,0,0,.35); }
+  .postcard .clock small { font-weight: 400; font-size: 12px; opacity: .9; margin-left: 6px; }
   .body { padding: 18px 20px 20px; }
   .who { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
   .name { font-size: 34px; font-weight: 700; line-height: 1.1; }
@@ -106,31 +115,42 @@
     var o = orders[0], room = o.room || null;
 
     var pc = el("div", "postcard");
-    if (room && room.postcardUrl) {
+    var sources = [];
+    if (room && room.postcardUrl) sources.push({ src: room.postcardUrl, stamp: "Cartolina dal palco", alt: "Cartolina: der Saal mit der Vespa" });
+    if (room && room.photoUrl) sources.push({ src: room.photoUrl, stamp: "Live aus dem Saal", alt: "Das Foto vom Saal" });
+    var stamp = el("div", "stamp");
+    function show(i) {
+      if (i >= sources.length) { pc.insertBefore(el("div", "empty", "🍕"), pc.firstChild); stamp.remove(); reportSize(); return; }
       var img = new Image();
-      img.alt = "Cartolina: der Saal mit der Vespa";
+      img.alt = sources[i].alt;
       img.onload = reportSize;
-      img.onerror = function () { img.remove(); pc.appendChild(el("div", "empty", "🛵")); reportSize(); };
-      img.src = room.postcardUrl;
-      pc.appendChild(img);
-      pc.appendChild(el("div", "stamp", "Cartolina dal palco"));
-    } else {
-      pc.appendChild(el("div", "empty", "🍕"));
+      img.onerror = function () { img.remove(); show(i + 1); };
+      img.src = sources[i].src;
+      stamp.textContent = sources[i].stamp;
+      pc.insertBefore(img, pc.firstChild);
     }
-    card.appendChild(pc);
-
-    var body = el("div", "body");
+    show(0);
+    pc.appendChild(el("div", "shade"));
+    if (typeof o.secondsSentenceToVespa === "number") {
+      var clock = el("div", "clock", "⏱ " + seconds(o.secondsSentenceToVespa));
+      clock.appendChild(el("small", null, "bis zur Vespa"));
+      pc.appendChild(clock);
+    }
+    if (sources.length) pc.appendChild(stamp);
+    var over = el("div", "over");
+    over.appendChild(el("div", "live", "Ordine dal palco"));
     var who = el("div", "who");
     who.appendChild(el("div", "name", o.guest || "unser Gast"));
     who.appendChild(el("div", "pizza", (o.amount > 1 ? o.amount + "× " : "") + (o.pizza || "")));
-    body.appendChild(who);
+    over.appendChild(who);
+    pc.appendChild(over);
+    card.appendChild(pc);
+
+    var body = el("div", "body");
     if (o.saidOnStage) body.appendChild(el("p", "quote", o.saidOnStage));
 
     var stats = el("div", "stats");
-    if (typeof o.secondsSentenceToVespa === "number") {
-      var s = el("div", "stat speed"); s.appendChild(el("b", null, seconds(o.secondsSentenceToVespa)));
-      s.appendChild(el("span", null, "vom Satz zur Vespa")); stats.appendChild(s);
-    } else {
+    if (typeof o.secondsSentenceToVespa !== "number") {
       var p = el("div", "stat"); p.appendChild(el("b", null, o.state || "unterwegs"));
       p.appendChild(el("span", null, "gerade jetzt")); stats.appendChild(p);
     }

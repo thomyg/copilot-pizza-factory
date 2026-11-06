@@ -15,7 +15,7 @@ namespace PizzaFactory.Mcp.Tools;
 public sealed record StageStepSeconds(double? Ordered, double? Bench, double? Oven, double? Boxed, double? Courier, double? VespaGone);
 
 /// <summary>The room photo of the show, as Giuseppe saw it.</summary>
-public sealed record StageRoomSummary(int? Headcount, string? Observation, string? CateringQuote, string? PostcardUrl, string Status);
+public sealed record StageRoomSummary(int? Headcount, string? Observation, string? CateringQuote, string? PostcardUrl, string Status, string? PhotoUrl = null);
 
 /// <summary>One pizza ordered live from the conference stage.</summary>
 public sealed record StageOrderSummary(
@@ -60,10 +60,10 @@ public sealed class StageTools(IOrderRepository orders, StageOptions? stage = nu
         var found = await GetStageOrdersAsync(take, eventKey, cancellationToken);
 
         // The model reads the facts without the SAS link (the card shows the postcard); the card gets everything.
-        var forModel = found.Select(o => o.Room is null ? o : o with { Room = o.Room with { PostcardUrl = null } }).ToList();
+        var forModel = found.Select(o => o.Room is null ? o : o with { Room = o.Room with { PostcardUrl = null, PhotoUrl = null } }).ToList();
         var text = found.Count == 0
             ? "No pizza has been ordered from the stage yet."
-            : JsonSerializer.Serialize(forModel, Json) + (found.Any(o => o.Room?.PostcardUrl is not null) ? "\nThe card shows the postcard of the room." : "");
+            : JsonSerializer.Serialize(forModel, Json) + (found.Any(o => o.Room?.PhotoUrl is not null || o.Room?.PostcardUrl is not null) ? "\nThe card shows the photo of the room with the order on it; do not repeat the link." : "");
 
         return new CallToolResult
         {
@@ -104,13 +104,17 @@ public sealed class StageTools(IOrderRepository orders, StageOptions? stage = nu
         double? After(DateTimeOffset? at) => at is { } x ? Math.Round((x - tag.ReceivedAt).TotalSeconds, 1) : null;
 
         StageRoomSummary? room = null;
-        if (tag.PhotoId is { } photoId && media is not null)
+        if (media is not null)
         {
-            var photo = await media.GetPhotoAsync(photoId, cancellationToken);
+            // the order's own photo, or else whatever the show photographed last: there is always a picture if one was taken
+            var photo = tag.PhotoId is { } photoId ? await media.GetPhotoAsync(photoId, cancellationToken) : null;
+            photo ??= await media.LatestPhotoAsync(tag.EventKey, cancellationToken);
             if (photo is not null)
             {
-                var link = photo.HasPostcard ? await media.PostcardLinkAsync(photoId, TimeSpan.FromHours(2), cancellationToken) : null;
-                room = new StageRoomSummary(photo.Headcount, photo.Observation, photo.Quote?.Line, link?.ToString(), photo.Status.ToString());
+                var validFor = TimeSpan.FromHours(2);
+                var postcard = photo.HasPostcard ? await media.PostcardLinkAsync(photo.PhotoId, validFor, cancellationToken) : null;
+                var original = await media.PhotoLinkAsync(photo.PhotoId, validFor, cancellationToken);
+                room = new StageRoomSummary(photo.Headcount, photo.Observation, photo.Quote?.Line, postcard?.ToString(), photo.Status.ToString(), original?.ToString());
             }
         }
 

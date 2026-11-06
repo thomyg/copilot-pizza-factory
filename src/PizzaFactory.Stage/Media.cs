@@ -59,6 +59,9 @@ public interface IStageMediaStore
     /// <summary>A short-lived read link to the postcard (for Copilot, which cannot sign in to our blob).</summary>
     Task<Uri?> PostcardLinkAsync(string photoId, TimeSpan validFor, CancellationToken cancellationToken = default);
 
+    /// <summary>A short-lived read link to the room photo itself (EXIF already stripped), shown until the postcard is painted.</summary>
+    Task<Uri?> PhotoLinkAsync(string photoId, TimeSpan validFor, CancellationToken cancellationToken = default);
+
     Task<IntakeReceipt?> GetReceiptAsync(string runId, CancellationToken cancellationToken = default);
 
     Task SaveReceiptAsync(IntakeReceipt receipt, CancellationToken cancellationToken = default);
@@ -120,6 +123,9 @@ public sealed class InMemoryStageMediaStore : IStageMediaStore
     public Task<Uri?> PostcardLinkAsync(string photoId, TimeSpan validFor, CancellationToken cancellationToken = default) =>
         Task.FromResult<Uri?>(null);
 
+    public Task<Uri?> PhotoLinkAsync(string photoId, TimeSpan validFor, CancellationToken cancellationToken = default) =>
+        Task.FromResult<Uri?>(null);
+
     public Task<IntakeReceipt?> GetReceiptAsync(string runId, CancellationToken cancellationToken = default) =>
         Task.FromResult(_receipts.GetValueOrDefault(runId));
 
@@ -171,9 +177,15 @@ public sealed class BlobStageMediaStore(BlobServiceClient service, string contai
             ? await GetPhotoAsync(System.Text.Encoding.UTF8.GetString(id), cancellationToken)
             : null;
 
-    public async Task<Uri?> PostcardLinkAsync(string photoId, TimeSpan validFor, CancellationToken cancellationToken = default)
+    public Task<Uri?> PostcardLinkAsync(string photoId, TimeSpan validFor, CancellationToken cancellationToken = default) =>
+        SignAsync($"photos/{Safe(photoId)}/postcard.png", validFor, cancellationToken);
+
+    public Task<Uri?> PhotoLinkAsync(string photoId, TimeSpan validFor, CancellationToken cancellationToken = default) =>
+        SignAsync($"photos/{Safe(photoId)}/original.jpg", validFor, cancellationToken);
+
+    private async Task<Uri?> SignAsync(string blobName, TimeSpan validFor, CancellationToken cancellationToken)
     {
-        var blob = _container.GetBlobClient($"photos/{Safe(photoId)}/postcard.png");
+        var blob = _container.GetBlobClient(blobName);
         if (!await blob.ExistsAsync(cancellationToken))
         {
             return null;
