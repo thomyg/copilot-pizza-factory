@@ -15,6 +15,11 @@
     <Content Update="host.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- The stage pizza card (MCP App), served as ui://pizza-factory/stage-pizza.html. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Widgets\stage-pizza.html" LogicalName="PizzaFactory.Mcp.Widgets.stage-pizza.html" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\PizzaFactory.Domain\PizzaFactory.Domain.csproj" />
     <ProjectReference Include="..\PizzaFactory.Infrastructure\PizzaFactory.Infrastructure.csproj" />

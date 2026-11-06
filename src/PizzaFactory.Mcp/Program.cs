@@ -43,7 +43,8 @@ PizzaFactory.Stage.DependencyInjection.AddStageMedia(builder.Services, builder.C
 builder.Services
     .AddMcpServer()
     .WithHttpTransport(options => options.Stateless = true)  // serverless-friendly: no per-session state to pin to one instance
-    .WithToolsFromAssembly();
+    .WithToolsFromAssembly()
+    .WithResourcesFromAssembly();  // the stage pizza card (MCP App) behind get_stage_orders
 
 var app = builder.Build();
 

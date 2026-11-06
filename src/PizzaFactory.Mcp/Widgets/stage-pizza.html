@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Die Bühnenpizza</title>
+<style>
+  :root {
+    --bg: #fffaf3; --card: #ffffff; --ink: #2b1d14; --muted: #7a6656; --line: #eadccb;
+    --accent: #c8402b; --basil: #2f7d4f; --gold: #d99a2b; --chip: #f6eadb;
+  }
+  :root[data-theme="dark"] {
+    --bg: #1d1714; --card: #27201b; --ink: #fbefe2; --muted: #c4ae99; --line: #3d322a;
+    --accent: #ff7a5c; --basil: #6fcf97; --gold: #f2c063; --chip: #352a22;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #1d1714; --card: #27201b; --ink: #fbefe2; --muted: #c4ae99; --line: #3d322a;
+      --accent: #ff7a5c; --basil: #6fcf97; --gold: #f2c063; --chip: #352a22;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: transparent; color: var(--ink);
+    font: 16px/1.45 "Segoe UI", system-ui, -apple-system, sans-serif; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+  .postcard { position: relative; aspect-ratio: 3 / 2; background: linear-gradient(135deg, var(--accent), var(--gold)); }
+  .postcard img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+  .postcard .stamp { position: absolute; right: 12px; top: 12px; background: rgba(0,0,0,.55); color: #fff;
+    padding: 4px 10px; border-radius: 999px; font-size: 13px; letter-spacing: .02em; }
+  .postcard .empty { position: absolute; inset: 0; display: grid; place-items: center; font-size: 64px; }
+  .body { padding: 18px 20px 20px; }
+  .who { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .name { font-size: 34px; font-weight: 700; line-height: 1.1; }
+  .pizza { font-size: 22px; color: var(--accent); font-weight: 600; }
+  .quote { margin: 10px 0 0; font-size: 18px; font-style: italic; color: var(--muted); }
+  .quote::before { content: "„"; } .quote::after { content: "“"; }
+  .stats { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+  .stat { background: var(--chip); border-radius: 12px; padding: 10px 14px; min-width: 120px; }
+  .stat b { display: block; font-size: 26px; line-height: 1.1; }
+  .stat span { font-size: 13px; color: var(--muted); }
+  .stat.speed b { color: var(--basil); }
+  .catering { margin-top: 14px; padding: 12px 14px; border-left: 4px solid var(--gold); background: var(--chip);
+    border-radius: 0 12px 12px 0; font-size: 16px; }
+  .more { margin-top: 14px; font-size: 14px; color: var(--muted); }
+  .more li { margin: 2px 0; }
+  .wait { padding: 28px 20px; color: var(--muted); text-align: center; }
+  .foot { margin-top: 14px; font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div id="root"><div class="card"><div class="wait">Giuseppe holt die Bühnenpizza …</div></div></div>
+<script>
+(function () {
+  "use strict";
+  var root = document.getElementById("root");
+  var nextId = 1, initId = null, rendered = false;
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined && text !== null) e.textContent = String(text);
+    return e;
+  }
+
+  function seconds(v) {
+    return (Math.round(v * 10) / 10).toLocaleString("de-AT", { maximumFractionDigits: 1 }) + " s";
+  }
+
+  function setTheme(theme) {
+    if (theme === "dark" || theme === "light") document.documentElement.setAttribute("data-theme", theme);
+  }
+
+  function post(msg) {
+    try { window.parent.postMessage(msg, "*"); } catch (e) { /* not framed */ }
+  }
+
+  function reportSize() {
+    var h = Math.ceil(document.documentElement.scrollHeight);
+    post({ jsonrpc: "2.0", method: "ui/notifications/size-changed", params: { width: Math.ceil(document.documentElement.scrollWidth), height: h } });
+    if (window.openai && typeof window.openai.notifyIntrinsicHeight === "function") {
+      try { window.openai.notifyIntrinsicHeight(h); } catch (e) { /* optional */ }
+    }
+  }
+
+  function ordersFrom(data) {
+    if (!data) return null;
+    if (data.structuredContent) data = data.structuredContent;
+    if (Array.isArray(data)) return data;
+    if (Array.isArray(data.orders)) return data.orders;
+    return null;
+  }
+
+  function render(orders) {
+    if (!orders) return;
+    rendered = true;
+    root.textContent = "";
+    var card = el("div", "card");
+    root.appendChild(card);
+
+    if (orders.length === 0) {
+      card.appendChild(el("div", "wait", "Noch keine Pizza von der Bühne. Der Ofen ist heiß, Giuseppe wartet."));
+      reportSize();
+      return;
+    }
+
+    var o = orders[0], room = o.room || null;
+
+    var pc = el("div", "postcard");
+    if (room && room.postcardUrl) {
+      var img = new Image();
+      img.alt = "Cartolina: der Saal mit der Vespa";
+      img.onload = reportSize;
+      img.onerror = function () { img.remove(); pc.appendChild(el("div", "empty", "🛵")); reportSize(); };
+      img.src = room.postcardUrl;
+      pc.appendChild(img);
+      pc.appendChild(el("div", "stamp", "Cartolina dal palco"));
+    } else {
+      pc.appendChild(el("div", "empty", "🍕"));
+    }
+    card.appendChild(pc);
+
+    var body = el("div", "body");
+    var who = el("div", "who");
+    who.appendChild(el("div", "name", o.guest || "unser Gast"));
+    who.appendChild(el("div", "pizza", (o.amount > 1 ? o.amount + "× " : "") + (o.pizza || "")));
+    body.appendChild(who);
+    if (o.saidOnStage) body.appendChild(el("p", "quote", o.saidOnStage));
+
+    var stats = el("div", "stats");
+    if (typeof o.secondsSentenceToVespa === "number") {
+      var s = el("div", "stat speed"); s.appendChild(el("b", null, seconds(o.secondsSentenceToVespa)));
+      s.appendChild(el("span", null, "vom Satz zur Vespa")); stats.appendChild(s);
+    } else {
+      var p = el("div", "stat"); p.appendChild(el("b", null, o.state || "unterwegs"));
+      p.appendChild(el("span", null, "gerade jetzt")); stats.appendChild(p);
+    }
+    if (room && typeof room.headcount === "number") {
+      var h = el("div", "stat"); h.appendChild(el("b", null, room.headcount.toLocaleString("de-AT")));
+      h.appendChild(el("span", null, "Leute im Saal (geschätzt)")); stats.appendChild(h);
+    }
+    if (o.receivedAtVienna) {
+      var t = el("div", "stat"); t.appendChild(el("b", null, o.receivedAtVienna.slice(0, 5)));
+      t.appendChild(el("span", null, "bestellt, Wiener Zeit")); stats.appendChild(t);
+    }
+    body.appendChild(stats);
+
+    if (room && room.cateringQuote) body.appendChild(el("div", "catering", room.cateringQuote));
+
+    if (orders.length > 1) {
+      var ul = el("ul", "more");
+      orders.slice(1).forEach(function (x) {
+        var line = (x.guest || "Gast") + " – " + (x.pizza || "");
+        if (typeof x.secondsSentenceToVespa === "number") line += " – " + seconds(x.secondsSentenceToVespa);
+        ul.appendChild(el("li", null, line));
+      });
+      body.appendChild(ul);
+    }
+
+    body.appendChild(el("div", "foot", "Pizza Factory · Ordine dal palco"));
+    card.appendChild(body);
+    reportSize();
+  }
+
+  // MCP Apps host bridge (JSON-RPC over postMessage).
+  window.addEventListener("message", function (ev) {
+    var m = ev.data;
+    if (!m || m.jsonrpc !== "2.0") return;
+    if (m.id !== undefined && m.id === initId && (m.result || m.error)) {
+      var ctx = m.result && m.result.hostContext;
+      if (ctx) setTheme(ctx.theme);
+      post({ jsonrpc: "2.0", method: "ui/notifications/initialized", params: {} });
+      return;
+    }
+    switch (m.method) {
+      case "ui/notifications/tool-result":
+        render(ordersFrom(m.params));
+        break;
+      case "ui/notifications/host-context-changed":
+        if (m.params) setTheme(m.params.theme);
+        break;
+      default:
+        if (m.id !== undefined && m.method) post({ jsonrpc: "2.0", id: m.id, result: {} });
+    }
+  });
+
+  initId = nextId++;
+  post({
+    jsonrpc: "2.0", id: initId, method: "ui/initialize",
+    params: {
+      protocolVersion: "2026-01-26",
+      appInfo: { name: "Pizza Factory stage card", version: "1.0.0" },
+      clientInfo: { name: "Pizza Factory stage card", version: "1.0.0" },
+      appCapabilities: { availableDisplayModes: ["inline"] },
+      capabilities: {}
+    }
+  });
+
+  // OpenAI Apps SDK bridge (window.openai), which Copilot also offers.
+  function fromOpenAi() {
+    var o = window.openai;
+    if (!o) return;
+    setTheme(o.theme);
+    if (!rendered) render(ordersFrom(o.toolOutput));
+  }
+  window.addEventListener("openai:set_globals", fromOpenAi);
+  fromOpenAi();
+})();
+</script>
+</body>
+</html>

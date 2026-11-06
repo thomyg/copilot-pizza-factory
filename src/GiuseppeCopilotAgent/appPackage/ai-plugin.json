@@ -117,7 +117,7 @@
     },
     {
       "name": "get_stage_orders",
-      "description": "The pizzas ordered LIVE FROM THE CONFERENCE STAGE (the demo pizza): who in the audience ordered it (first name), which pizza, the sentence spoken on stage, how many seconds from that sentence to the delivery Vespa, plus the room photo's headcount, Giuseppe's catering quote for the whole hall and a postcard link. Newest first.",
+      "description": "The pizzas ordered LIVE FROM THE CONFERENCE STAGE (the demo pizza): who in the audience ordered it (first name), which pizza, the sentence spoken on stage, how many seconds from that sentence to the delivery Vespa, plus the room photo's headcount and Giuseppe's catering quote for the whole hall. Renders as a card with the postcard of the room. Newest first.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -282,7 +282,7 @@
             },
             {
               "name": "get_stage_orders",
-              "description": "The pizzas ordered LIVE FROM THE CONFERENCE STAGE (the demo pizza): who in the audience ordered it (first name), which pizza, the sentence spoken on stage, how many seconds from that sentence to the delivery Vespa, plus the room photo's headcount, Giuseppe's catering quote for the whole hall and a postcard link. Newest first.",
+              "description": "The pizzas ordered LIVE FROM THE CONFERENCE STAGE (the demo pizza): who in the audience ordered it (first name), which pizza, the sentence spoken on stage, how many seconds from that sentence to the delivery Vespa, plus the room photo's headcount and Giuseppe's catering quote for the whole hall. Renders as a card with the postcard of the room. Newest first.",
               "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -299,6 +299,12 @@
               "annotations": {
                 "readOnlyHint": true,
                 "destructiveHint": false
+              },
+              "_meta": {
+                "ui": {
+                  "resourceUri": "ui://pizza-factory/stage-pizza.html"
+                },
+                "openai/outputTemplate": "ui://pizza-factory/stage-pizza.html"
               }
             }
           ]

@@ -1,5 +1,8 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using PizzaFactory.Domain;
 using PizzaFactory.Domain.Abstractions;
@@ -39,8 +42,38 @@ public sealed class StageTools(IOrderRepository orders, StageOptions? stage = nu
 {
     private static readonly TimeZoneInfo Vienna = TimeZoneInfo.FindSystemTimeZoneById("Europe/Vienna");
 
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
     [McpServerTool(Name = "get_stage_orders", ReadOnly = true, Idempotent = true)]
-    [Description("The pizzas ordered LIVE FROM THE CONFERENCE STAGE (the 'demo pizza', 'Bühnenpizza', 'die Pizza von vorhin'): who in the audience ordered it (first name), which pizza, the sentence that was spoken on stage, and how many seconds it took from that sentence to the delivery Vespa leaving. Newest first. Also returns the room photo's headcount, Giuseppe's catering quote for the whole hall and a link to the postcard, when a photo was taken. Use this for questions like 'who ordered the last demo pizza?', 'wer hat die letzte Demo-Pizza bestellt?', 'wie schnell war die Pizza?'.")]
+    [McpMeta("ui", JsonValue = StageCard.ToolMetaJson)]
+    [McpMeta("openai/outputTemplate", StageCard.Uri)]
+    [Description("The pizzas ordered LIVE FROM THE CONFERENCE STAGE (the 'demo pizza', 'Bühnenpizza', 'die Pizza von vorhin'): who in the audience ordered it (first name), which pizza, the sentence that was spoken on stage, and how many seconds it took from that sentence to the delivery Vespa leaving. Newest first. Also returns the room photo's headcount and Giuseppe's catering quote for the whole hall, when a photo was taken. The result renders as a card with the postcard of the room, so never paste the postcard link. Use this for questions like 'who ordered the last demo pizza?', 'wer hat die letzte Demo-Pizza bestellt?', 'wie schnell war die Pizza?'.")]
+    public async Task<CallToolResult> StageOrdersToolAsync(
+        [Description("How many stage orders to return, newest first (1 to 5). Default 1: the last one.")] int take = 1,
+        [Description("Optional show key, e.g. 'frontier-wien-2026-11-10'. Omit to use the show that is on now.")] string? eventKey = null,
+        CancellationToken cancellationToken = default)
+    {
+        var found = await GetStageOrdersAsync(take, eventKey, cancellationToken);
+
+        // The model reads the facts without the SAS link (the card shows the postcard); the card gets everything.
+        var forModel = found.Select(o => o.Room is null ? o : o with { Room = o.Room with { PostcardUrl = null } }).ToList();
+        var text = found.Count == 0
+            ? "No pizza has been ordered from the stage yet."
+            : JsonSerializer.Serialize(forModel, Json) + (found.Any(o => o.Room?.PostcardUrl is not null) ? "\nThe card shows the postcard of the room." : "");
+
+        return new CallToolResult
+        {
+            Content = [new TextContentBlock { Text = text }],
+            StructuredContent = JsonSerializer.SerializeToElement(new { orders = found }, Json),
+            Meta = StageCard.ResultMeta(),
+        };
+    }
+
+    /// <summary>The stage orders, newest first (the query behind get_stage_orders).</summary>
     public async Task<IReadOnlyList<StageOrderSummary>> GetStageOrdersAsync(
         [Description("How many stage orders to return, newest first (1 to 5). Default 1: the last one.")] int take = 1,
         [Description("Optional show key, e.g. 'frontier-wien-2026-11-10'. Omit to use the show that is on now.")] string? eventKey = null,
