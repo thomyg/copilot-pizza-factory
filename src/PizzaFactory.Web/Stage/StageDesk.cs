@@ -164,6 +164,12 @@ public static class StageApi
             last = showtime.Last is { } l ? new { l.Order.Id, l.Guest, l.Order.ItemName, Seconds = l.Order.Stage?.SentenceToVespa?.TotalSeconds } : null,
         }));
 
+        // what the finale says under the postcard: the quote for the whole room, never who is in it
+        group.MapGet("/photos/{id}", async (string id, IStageMediaStore media, CancellationToken cancellationToken) =>
+            await media.GetPhotoAsync(id, cancellationToken) is { } photo
+                ? Results.Ok(new { status = photo.Status.ToString(), photo.HasPostcard, quote = photo.Quote?.Line, photo.Headcount })
+                : Results.NotFound());
+
         group.MapGet("/photos/{id}/postcard", async (string id, IStageMediaStore media, CancellationToken cancellationToken) =>
             await media.GetPostcardAsync(id, cancellationToken) is { } png
                 ? Results.File(png, "image/png")

@@ -77,6 +77,7 @@ export class Hud {
               <div class="st-sw-line" data-sw-line></div>
               <div class="st-sw-dots" data-sw-dots></div>
               <img class="st-sw-card" data-sw-card alt="" hidden>
+              <div class="st-sw-quote" data-sw-quote></div>
             </section>
             <div class="st-banner" data-banner role="status"><div class="badge" data-banner-badge></div><div><div class="who" data-banner-who></div><div class="what" data-banner-what></div></div></div>
           </div>`;
@@ -193,6 +194,7 @@ export class Hud {
         el.dataset.mode = mode;
         const set = (sel, text) => { this.$(sel).textContent = text ?? ''; };
         const card = this.$('[data-sw-card]');
+        set('[data-sw-quote]', '');
         if (mode === 'listening') {
             set('[data-sw-badge]', 'From the floor');
             set('[data-sw-name]', 'Incoming order…');
@@ -226,6 +228,15 @@ export class Hud {
                 card.onerror = () => { card.hidden = true; };
                 card.src = data.cardUrl;
             }
+            if (data.photoUrl) {
+                // the catering quote for the whole room; best effort, the finale stands without it
+                fetch(data.photoUrl).then((r) => (r.ok ? r.json() : null)).then((p) => {
+                    if (p?.quote && this.sw?.orderId === data.orderId) {
+                        set('[data-sw-quote]', p.quote);
+                        this.root.dataset.quote = 'shown';
+                    }
+                }).catch(() => {});
+            }
             this.swHide = setTimeout(() => this.showtimeOff(), data.cardUrl ? 20000 : 14000);
         }
     }
@@ -236,6 +247,7 @@ export class Hud {
         const el = this.$('[data-showtime]');
         el.hidden = true;
         delete el.dataset.mode;
+        delete this.root.dataset.quote;
     }
 
     /** The stopwatch, every frame: server time is local time plus the snapshot's offset. */

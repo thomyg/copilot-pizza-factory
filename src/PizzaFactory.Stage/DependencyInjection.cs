@@ -80,6 +80,11 @@ public static class DependencyInjection
             ? new NoPainter()
             : new ImageModelPostcardPainter(sp.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(ImageModelPostcardPainter)), sp.GetRequiredService<TokenCredential>(), options));
 
+        var safety = configuration["ContentSafety:Endpoint"];
+        services.AddSingleton<IPostcardCheck>(sp => string.IsNullOrWhiteSpace(safety)
+            ? new UncheckedPostcards()
+            : new ContentSafetyPostcardCheck(new Uri(safety), sp.GetRequiredService<TokenCredential>()));
+
         services.AddSingleton<StageIntake>();
         services.AddSingleton<PhotoQueue>();
         services.AddSingleton<RoomPhotoProcessor>();

@@ -143,7 +143,7 @@ public sealed class PhotoQueue
 }
 
 /// <summary>Looks at the room, writes the catering quote, paints the postcard. Each step may fail alone.</summary>
-public sealed class RoomPhotoProcessor(IStageMediaStore media, IRoomLooker looker, IPostcardPainter painter, ILogger<RoomPhotoProcessor> logger)
+public sealed class RoomPhotoProcessor(IStageMediaStore media, IRoomLooker looker, IPostcardPainter painter, IPostcardCheck check, ILogger<RoomPhotoProcessor> logger)
 {
     public async Task ProcessAsync(string photoId, CancellationToken cancellationToken = default)
     {
@@ -178,19 +178,49 @@ public sealed class RoomPhotoProcessor(IStageMediaStore media, IRoomLooker looke
         }
 
         var card = await paint;
+        string? withheld = null;
         if (card is not null)
         {
-            await media.SavePostcardAsync(photoId, card, cancellationToken);
+            withheld = await WithheldAsync(photoId, card, cancellationToken);
+            if (withheld is null)
+            {
+                await media.SavePostcardAsync(photoId, card, cancellationToken);
+            }
+            else
+            {
+                card = null;
+            }
         }
 
         photo = photo with
         {
             Status = seen is null && card is null ? PhotoStatus.Failed : PhotoStatus.Ready,
             HasPostcard = card is not null,
-            Problem = seen is null && card is null ? "neither the look nor the postcard worked" : null,
+            Problem = withheld ?? (seen is null && card is null ? "neither the look nor the postcard worked" : null),
         };
         await media.UpdatePhotoAsync(photo, cancellationToken);
         logger.LogInformation("Room photo {Id}: {Heads} heads, postcard {Card}", photoId, photo.Headcount, photo.HasPostcard);
+    }
+
+    /// <summary>Why the postcard stays off the screen, or null when it may go up. A check that cannot answer withholds it.</summary>
+    private async Task<string?> WithheldAsync(string photoId, byte[] card, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var verdict = await check.CheckAsync(card, cancellationToken);
+            if (!verdict.Allowed)
+            {
+                logger.LogWarning("Postcard for photo {Id} withheld by moderation: {Reason}", photoId, verdict.Reason);
+                return $"postcard withheld: {verdict.Reason}";
+            }
+
+            return null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Postcard for photo {Id} could not be checked; not shown", photoId);
+            return "postcard withheld: moderation unavailable";
+        }
     }
 }
 

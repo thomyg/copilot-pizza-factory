@@ -251,7 +251,7 @@ function showtimeOn(snap, f) {
         if (!run.courierAt) return;
         const stopAt = Date.parse(run.courierAt);
         const seconds = Math.round((stopAt - from) / 1000);
-        S.hud.showtime('finale', { run, orderId: run.orderId, from, stopAt, seconds, cardUrl: run.photoId ? `/api/stage/photos/${encodeURIComponent(run.photoId)}/postcard` : null });
+        S.hud.showtime('finale', { run, orderId: run.orderId, from, stopAt, seconds, cardUrl: run.photoId ? `/api/stage/photos/${encodeURIComponent(run.photoId)}/postcard` : null, photoUrl: run.photoId ? `/api/stage/photos/${encodeURIComponent(run.photoId)}` : null });
         S.root.dataset.showtime = 'finale';
         S.root.dataset.showtimeSeconds = String(seconds);
         (S.followed ??= new Set()).add(run.orderId);

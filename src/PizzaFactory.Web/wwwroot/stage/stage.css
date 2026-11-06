@@ -228,7 +228,7 @@
 .st-banner.stage .who { color: var(--st-stage); }
 
 .st-showtime { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); z-index: 6;
-    width: min(880px, calc(100% - 32px)); display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "badge badge badge" "main main clock" "line line line" "dots dots dots" "card card card";
+    width: min(880px, calc(100% - 32px)); display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "badge badge badge" "main main clock" "line line line" "dots dots dots" "card card card" "quote quote quote";
     gap: 4px 20px; padding: 16px 24px 18px; border-radius: 18px; background: var(--st-panel-solid); color: var(--st-ink);
     border: 2px solid var(--st-stage); box-shadow: 0 0 0 6px var(--st-stage-glow), var(--st-shadow); animation: st-sw-in .45s cubic-bezier(.2, .8, .2, 1); }
 .st-showtime[hidden] { display: none; }
@@ -256,6 +256,8 @@
 .st-sw-card { grid-area: card; width: 100%; max-height: 52vh; object-fit: contain; margin-top: 12px; border-radius: 12px; animation: st-sw-in .8s ease-out; }
 @keyframes st-sw-in { from { opacity: 0; transform: translate(-50%, -14px) scale(.98); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
 .st-sw-card { animation-name: st-sw-card; }
+.st-sw-quote { grid-area: quote; margin-top: 10px; font-size: clamp(16px, 1.9vw, 24px); font-weight: 700; color: var(--st-ink, inherit); line-height: 1.25; }
+.st-sw-quote:empty { display: none; }
 @keyframes st-sw-card { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: scale(1); } }
 @keyframes st-sw-run { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 @keyframes st-sw-listen { 0%, 100% { transform: scaleY(1); background: var(--st-line); } 50% { transform: scaleY(2.4); background: var(--st-stage); } }
