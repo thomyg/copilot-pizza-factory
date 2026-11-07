@@ -6,6 +6,10 @@
   "instructions": "$[file('instruction.txt')]",
   "conversation_starters": [
     {
+      "title": "Letzte Demo-Pizza",
+      "text": "Was ist die letzte Demo Bestellung gewesen?"
+    },
+    {
       "title": "Order for a meeting",
       "text": "Order pizza for my team retro on Friday."
     },

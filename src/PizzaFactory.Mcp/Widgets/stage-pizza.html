@@ -116,8 +116,9 @@
 
     var pc = el("div", "postcard");
     var sources = [];
-    if (room && room.postcardUrl) sources.push({ src: room.postcardUrl, stamp: "Cartolina dal palco", alt: "Cartolina: der Saal mit der Vespa" });
+    // the photo taken in the room wins; the painted postcard only stands in if the photo cannot load
     if (room && room.photoUrl) sources.push({ src: room.photoUrl, stamp: "Live aus dem Saal", alt: "Das Foto vom Saal" });
+    if (room && room.postcardUrl) sources.push({ src: room.postcardUrl, stamp: "Cartolina dal palco", alt: "Cartolina: der Saal mit der Vespa" });
     var stamp = el("div", "stamp");
     function show(i) {
       if (i >= sources.length) { pc.insertBefore(el("div", "empty", "🍕"), pc.firstChild); stamp.remove(); reportSize(); return; }
