@@ -54,6 +54,32 @@
   .more li { margin: 2px 0; }
   .wait { padding: 28px 20px; color: var(--muted); text-align: center; }
   .foot { margin-top: 14px; font-size: 12px; color: var(--muted); }
+  .card { position: relative; }
+  .rate { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .rate .ask { font-size: 14px; color: var(--muted); margin-bottom: 4px; }
+  .rate .stars { display: flex; gap: 4px; }
+  .rate button { background: none; border: 0; padding: 2px; cursor: pointer; font-size: 32px; line-height: 1;
+    color: var(--line); transition: transform .12s ease, color .12s ease; }
+  .rate button.on { color: var(--gold); }
+  .rate button:hover { transform: scale(1.18); }
+  .rate button:focus-visible { outline: 2px solid var(--accent); border-radius: 6px; }
+  .rate .reply { min-height: 22px; margin-top: 6px; font-size: 15px; font-style: italic; }
+  .party { position: absolute; inset: 0; z-index: 5; overflow: hidden; pointer-events: none;
+    display: grid; place-items: center; animation: party-out .6s ease 3.4s forwards; }
+  .party .veil { position: absolute; inset: 0; background: radial-gradient(circle, rgba(12,8,6,.55), rgba(12,8,6,.15) 70%); animation: fade-in .3s ease; }
+  .party .shout { position: relative; text-align: center; color: #fff; text-shadow: 0 4px 18px rgba(0,0,0,.7);
+    animation: pop .7s cubic-bezier(.2,1.6,.4,1) both; }
+  .party .shout b { display: block; font-size: 60px; line-height: 1; letter-spacing: .01em;
+    background: linear-gradient(90deg, #2f9e5b 0 33%, #ffffff 33% 66%, #e0442f 66%); -webkit-background-clip: text; background-clip: text;
+    color: transparent; filter: drop-shadow(0 3px 8px rgba(0,0,0,.6)); }
+  .party .shout span { display: block; font-size: 20px; margin-top: 8px; }
+  .party i { position: absolute; top: -40px; font-style: normal; animation: fall linear forwards; }
+  .party i.bit { width: 10px; height: 16px; border-radius: 2px; }
+  @keyframes fall { to { transform: translate(var(--dx), 760px) rotate(var(--rot)); } }
+  @keyframes pop { from { transform: scale(.2) rotate(-8deg); opacity: 0; } to { transform: scale(1) rotate(-3deg); opacity: 1; } }
+  @keyframes fade-in { from { opacity: 0; } }
+  @keyframes party-out { to { opacity: 0; visibility: hidden; } }
+  @media (prefers-reduced-motion: reduce) { .party i { display: none; } .party .shout { animation: none; } }
 </style>
 </head>
 <body>
@@ -97,6 +123,73 @@
     if (Array.isArray(data)) return data;
     if (Array.isArray(data.orders)) return data.orders;
     return null;
+  }
+
+  // Stars for the stage: pure show, nothing is sent or stored anywhere.
+  var REPLIES = [
+    "Mamma mia … Giuseppe weint leise in den Teig.",
+    "Capito. Nächstes Mal mehr Basilikum.",
+    "Benino! Ma possiamo fare di meglio.",
+    "Molto bene! Grazie, grazie!",
+    "Mille grazie! Giuseppe ist gerührt."
+  ];
+
+  function rating(card) {
+    var box = el("div", "rate");
+    box.appendChild(el("div", "ask", "Wie war die Bühnenpizza?"));
+    var stars = el("div", "stars"), reply = el("div", "reply"), buttons = [];
+    stars.setAttribute("role", "radiogroup");
+    stars.setAttribute("aria-label", "Bewertung, 1 bis 5 Sterne");
+    function paint(n) { buttons.forEach(function (b, i) { b.classList.toggle("on", i < n); }); }
+    for (var n = 1; n <= 5; n++) {
+      (function (n) {
+        var b = el("button", null, "★");
+        b.type = "button";
+        b.setAttribute("role", "radio");
+        b.setAttribute("aria-label", n + (n === 1 ? " Stern" : " Sterne"));
+        b.addEventListener("mouseenter", function () { paint(n); });
+        b.addEventListener("click", function () {
+          box.dataset.value = n;
+          buttons.forEach(function (x, i) { x.setAttribute("aria-checked", String(i === n - 1)); });
+          paint(n);
+          reply.textContent = REPLIES[n - 1];
+          if (n === 5) party(card);
+          reportSize();
+        });
+        buttons.push(b);
+        stars.appendChild(b);
+      })(n);
+    }
+    stars.addEventListener("mouseleave", function () { paint(Number(box.dataset.value || 0)); });
+    box.appendChild(stars);
+    box.appendChild(reply);
+    return box;
+  }
+
+  function party(card) {
+    var old = card.querySelector(".party");
+    if (old) old.remove();
+    var p = el("div", "party");
+    p.appendChild(el("div", "veil"));
+    var shout = el("div", "shout");
+    shout.appendChild(el("b", null, "Mille grazie!"));
+    shout.appendChild(el("span", null, "Sei un tesoro – la pizza è per te! 🍕"));
+    p.appendChild(shout);
+    var colors = ["#2f9e5b", "#ffffff", "#e0442f"], emoji = ["🍕", "⭐", "🍅", "🌿"];
+    var w = card.clientWidth || 600;
+    for (var k = 0; k < 70; k++) {
+      var bit = k % 4 === 0 ? el("i", null, emoji[k % emoji.length]) : el("i", "bit");
+      if (bit.className === "bit") bit.style.background = colors[k % 3];
+      else bit.style.fontSize = (20 + Math.random() * 14) + "px";
+      bit.style.left = Math.round(Math.random() * w) + "px";
+      bit.style.setProperty("--dx", Math.round((Math.random() - .5) * 160) + "px");
+      bit.style.setProperty("--rot", Math.round((Math.random() - .5) * 1080) + "deg");
+      bit.style.animationDuration = (1.8 + Math.random() * 1.8) + "s";
+      bit.style.animationDelay = (Math.random() * .7) + "s";
+      p.appendChild(bit);
+    }
+    card.appendChild(p);
+    setTimeout(function () { p.remove(); }, 4200);
   }
 
   function render(orders) {
@@ -177,6 +270,7 @@
       body.appendChild(ul);
     }
 
+    body.appendChild(rating(card));
     body.appendChild(el("div", "foot", "Pizza Factory · Ordine dal palco"));
     card.appendChild(body);
     reportSize();
