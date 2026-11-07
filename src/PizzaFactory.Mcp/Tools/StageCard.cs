@@ -15,9 +15,10 @@ namespace PizzaFactory.Mcp.Tools;
 [McpServerResourceType]
 public sealed class StageCard(StageOptions? stage = null)
 {
-    public const string Uri = "ui://pizza-factory/stage-pizza.html";
+    // Bump the file name when the card changes: Copilot may cache a widget by its URI.
+    public const string Uri = "ui://pizza-factory/stage-pizza-stelle.html";
     public const string MimeType = "text/html;profile=mcp-app";
-    public const string ToolMetaJson = """{"resourceUri":"ui://pizza-factory/stage-pizza.html"}""";
+    public const string ToolMetaJson = """{"resourceUri":"ui://pizza-factory/stage-pizza-stelle.html"}""";
 
     /// <summary>The blob account the postcards come from when nothing is configured (the live demo).</summary>
     private const string DefaultMediaOrigin = "https://stcopilotpizzafactory.blob.core.windows.net";
