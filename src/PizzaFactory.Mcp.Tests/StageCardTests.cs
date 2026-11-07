@@ -50,6 +50,20 @@ public sealed class StageCardTests(WebApplicationFactory<Program> factory) : ICl
         Assert.Contains("https://stcopilotpizzafactory.blob.core.windows.net", domains);
     }
 
+    [Theory]
+    [InlineData("ui://pizza-factory/stage-pizza.html")]
+    [InlineData("ui://pizza-factory/stage-pizza-stelle.html")]
+    public async Task every_uri_copilot_may_have_cached_still_serves_the_card(string uri)
+    {
+        await using var client = await ConnectAsync();
+
+        var read = await client.ReadResourceAsync(uri);
+        var html = Assert.IsType<TextResourceContents>(Assert.Single(read.Contents));
+
+        Assert.Equal(uri, html.Uri);
+        Assert.Contains("Mille grazie", html.Text);
+    }
+
     [Fact]
     public async Task the_tool_result_carries_the_card_data_and_a_text_answer()
     {

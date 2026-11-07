@@ -15,10 +15,14 @@ namespace PizzaFactory.Mcp.Tools;
 [McpServerResourceType]
 public sealed class StageCard(StageOptions? stage = null)
 {
-    // Bump the file name when the card changes: Copilot may cache a widget by its URI.
-    public const string Uri = "ui://pizza-factory/stage-pizza-stelle.html";
+    // Never rename: Copilot caches the tool list (with this URI) per agent, but reads the HTML fresh
+    // on every call, so a new URI breaks the card while a new HTML under the old URI just works.
+    public const string Uri = "ui://pizza-factory/stage-pizza.html";
+
+    /// <summary>A URI the card briefly had on 2026-11-07; kept so a tool list Copilot cached then still resolves.</summary>
+    public const string AliasUri = "ui://pizza-factory/stage-pizza-stelle.html";
     public const string MimeType = "text/html;profile=mcp-app";
-    public const string ToolMetaJson = """{"resourceUri":"ui://pizza-factory/stage-pizza-stelle.html"}""";
+    public const string ToolMetaJson = """{"resourceUri":"ui://pizza-factory/stage-pizza.html"}""";
 
     /// <summary>The blob account the postcards come from when nothing is configured (the live demo).</summary>
     private const string DefaultMediaOrigin = "https://stcopilotpizzafactory.blob.core.windows.net";
@@ -36,6 +40,16 @@ public sealed class StageCard(StageOptions? stage = null)
     public TextResourceContents Read() => new()
     {
         Uri = Uri,
+        MimeType = MimeType,
+        Text = Html.Value,
+        Meta = ContentMeta(stage),
+    };
+
+    [McpServerResource(UriTemplate = AliasUri, Name = "stage-pizza-card-alias", Title = "The stage pizza", MimeType = MimeType)]
+    [Description("Same card as stage-pizza-card, under a URI a cached tool list may still point at.")]
+    public TextResourceContents ReadAlias() => new()
+    {
+        Uri = AliasUri,
         MimeType = MimeType,
         Text = Html.Value,
         Meta = ContentMeta(stage),
