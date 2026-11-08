@@ -17,6 +17,10 @@ public sealed class HeuristicOrderReaderTests
     [InlineData("Der Herr in Reihe fünf, Jakob, möchte eine Diabolo", "Diavolo", 1, "Jakob")]
     [InlineData("Eine Margarita für den Gast ganz hinten", "Margherita", 1, null)]
     [InlineData("Thomas hier, die Lena will eine Hawaii", "Hawaii", 1, "Lena")]
+    // The Frontier Wien opener as Thomas planned it with Stefan (TGO:SHA 2026-11-06), as Speech writes it.
+    [InlineData("2 Pizza Hawaii für Stefan bestellen.", "Hawaii", 2, "Stefan")]
+    [InlineData("Zwei Pizza Hawaii für Stefan bestellen", "Hawaii", 2, "Stefan")]
+    [InlineData("Bitte 2 Pizza Hawaii für den Stefan bestellen.", "Hawaii", 2, "Stefan")]
     public void reads_the_order_a_presenter_speaks(string sentence, string pizza, int amount, string? guest)
     {
         var read = HeuristicOrderReader.Read(sentence);

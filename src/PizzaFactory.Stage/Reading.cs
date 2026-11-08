@@ -86,6 +86,11 @@ public sealed partial class HeuristicOrderReader : IStageOrderReader
         ["eine"] = 1, ["einen"] = 1, ["ein"] = 1, ["1"] = 1, ["zwei"] = 2, ["2"] = 2, ["drei"] = 3, ["3"] = 3,
     };
 
+    private static readonly HashSet<string> Fillers = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "pizza", "pizzen", "pizze", "stück", "mal", "x",
+    };
+
     // words that look like names at the start of a sentence but are not
     private static readonly HashSet<string> NotNames = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -114,8 +119,13 @@ public sealed partial class HeuristicOrderReader : IStageOrderReader
         if (pizza is not null)
         {
             var before = lower[..Math.Max(0, lower.IndexOf(pizza.ToLowerInvariant()[..4], StringComparison.Ordinal))];
-            var last = before.Split(' ', StringSplitOptions.RemoveEmptyEntries).LastOrDefault();
-            if (last is not null && Numbers.TryGetValue(last, out var n))
+            // "2 Pizza Hawaii", "zwei Stück Margherita": filler words sit between the number and the
+            // pizza (Frontier Wien opener, 2026-11-08; the reader used to see only "pizza" and say 1)
+            var number = before.Split([' ', ',', '.'], StringSplitOptions.RemoveEmptyEntries)
+                .Reverse()
+                .SkipWhile(w => Fillers.Contains(w))
+                .FirstOrDefault();
+            if (number is not null && Numbers.TryGetValue(number, out var n))
             {
                 amount = n;
             }
