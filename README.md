@@ -302,6 +302,8 @@ graph TD
 | `GiuseppeCopilotApp` | **Trattoria Command** — a SharePoint Copilot App (SPFx 1.24 **preview**): one `.sppkg`, four surfaces — the Copilot agent cockpit, the same cockpit + menu + reserve-ahead as SharePoint web parts, and a Viva Connections card. One UX, everywhere. |
 | `PizzaFactory.Supplier` | An **external Agent-to-Agent (A2A)** supplier — publishes an agent card and fulfils restock requests. |
 | `PizzaFactory.Web` | The **stage** (`/`, live 3D floor fed by a floor event bus + snapshot, with channel attribution for Copilot/Teams/SharePoint actions), the **"Window"** (`/window`, live dashboard) + the **"Engine Room"** (presenter cockpit: watch-along, chaos console, Suits/Nerds talk track). Hosts the running factory. |
+| `PizzaFactory.Stage` | **Voice from the stage** — speech-to-text (Azure AI Speech fast transcription), an order reader (model first, heuristic fallback), the content guard, and the room photo turned into a headcount and a postcard. |
+| `PizzaFactory.StageDoor` | The **stage door** — an Azure Function (a minimal ASP.NET API as custom handler, key-protected, rate-limited) that an iOS Shortcut posts the recording or the room photo to. Answers with the sentence Siri speaks back. |
 | `PizzaFactory.E2eTests` | **Playwright browser journeys** — boots the real app and walks the demo workflows: order, chat (incl. graceful failure), every chaos lever. |
 | `PizzaFactory.AppHost` / `ServiceDefaults` | **.NET Aspire** orchestration + OpenTelemetry. |
 
@@ -330,6 +332,49 @@ app, and `Floor__SignalCallerId` (that function's managed-identity object id) on
 Auth only proves "signed in to the tenant", this narrows the signal to the MCP server. A signal can
 announce an order, never create one; only local development, where the MCP server keeps its own
 in-memory store, adopts unknown orders. Aspire wires the URL locally.
+
+## 🎙️ Voice from the stage: an iOS Shortcut orders the pizza
+
+The live opener: the presenter asks someone in the room for a first name and a pizza, says it
+into the phone, and the stage takes over. No app on the phone, just a Shortcut on the Action
+button.
+
+```
+iPhone Shortcut ──audio──▶ StageDoor (Azure Function) ──▶ Speech: transcribe
+      ▲                         │                        ──▶ Content guard
+      │  "Angekommen: zwei      │                        ──▶ Order reader: who, which pizza, how many
+      │   Hawaii für Stefan."   ▼
+      └──── { "say": … } ◀── order placed ──▶ floor signal ──▶ stage: name, stopwatch, oven, Vespa
+                                                            ──▶ M365 Copilot: Giuseppe shows it as a card
+```
+
+1. **The Shortcut** records audio and POSTs the file as the raw body to `/api/stage/voice`, with
+   the function key and an `X-Idempotency-Key` (current date and time) as headers. It reads `say`
+   from the JSON answer and speaks it. That's four actions: *Record Audio → Get Contents of URL →
+   Get Dictionary Value → Speak Text*. A second Shortcut posts a photo of the room to
+   `/api/stage/photo` (converted to JPEG, metadata stripped, 1536 px wide).
+2. **The stage door** (`PizzaFactory.StageDoor`, `Program.cs`) accepts raw bodies or a form,
+   caps size, rate-limits per hour and hands over to `StageIntake`.
+3. **`StageIntake.AcceptVoiceAsync`** (`PizzaFactory.Stage/Intake.cs`) cues the stage at once
+   ("Giuseppe is listening"), transcribes with Azure AI Speech fast transcription, runs the
+   sentence past the content guard, reads the order (`ModelOrderReader` with
+   `HeuristicOrderReader` as fallback, first names only), places it as a stage order and sends a
+   floor signal. The same idempotency key twice bakes nothing twice.
+4. **The stage** (`PizzaFactory.Web`) picks the order up from the signal and lets it overtake the
+   kitchen: ticket, bench, oven, box, courier, about 47 seconds from the sentence to the Vespa.
+5. **Copilot**: the MCP tool `get_stage_orders` (`PizzaFactory.Mcp/Tools/StageTools.cs`) returns
+   the last stage order as a card with the room photo, the name, the pizza and the seconds.
+
+Everything runs key-less towards Azure (managed identity for Speech, OpenAI, Blob, Cosmos); the
+only secret is the function key, and it lives in the Shortcut on the phone, never in the repo.
+Recordings and photos expire after seven days. Try it without a phone:
+
+```bash
+say -v Anna -o maria.aiff "Die Maria hätte gern eine Diavolo." && afconvert -f m4af -d aac maria.aiff maria.m4a
+curl -sS -X POST https://<your-stage-door>/api/stage/voice \
+  -H "x-functions-key: $KEY" -H "X-Stage-Event: rehearsal" -H "X-Idempotency-Key: $(date +%s)" \
+  --data-binary @maria.m4a
+```
 
 ## 🔀 The story, and the process
 
